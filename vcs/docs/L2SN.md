@@ -31,7 +31,7 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-setup
 ### 2. 运行回归
 
 ```bash
-# 运行 full.json 全部 47 项（默认 8 路并行）
+# 运行 full.json 全部 50 项（含 3 项 L2SN 主动 Snoop 用例，默认 8 路并行）
 vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite
 
 # 调整并行度，或在修改 RTL / testbench / DPI 后强制重编 simv
@@ -58,10 +58,11 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite L2SN_REBUILD=1 SUITE_JOBS=
 - **写响应与并发**：支持分离式（`DBIDResp → DAT → Comp`）与合并式（`CompDBIDResp`）写流程、DBID 池背压与回收、以及 `TxnID` 生命周期检查。
 - **无数据请求与 `Resp` 状态**：支持 `MakeUnique`（`UC`）、`Evict` / CMO（`I`）；`ReadUnique` 返回 `UC`，`ReadNoSnp` 返回 `I`，其余缓存读返回 `SC`。
 - **共享内存后端**：通过 `MemoryReadByte` / `MemoryWriteByte` 直接读写 `TLSequencer::MemoryAgent` port 0，与 CAgent / scoreboard 共享同一份底层内存。
+- **主动 Snoop 注入**：支持通过 `+chisnp=<schedule>`（或套件中的 `chisnp` 字段）按模型周期定向注入 8 种非 Fwd/Stash/Query 的 `RXSNP` 请求，自动校验 `SnpResp` / `SnpRespData`（含奇偶校验与脏行写回 `MemoryAgent`）。
 
 ### 已知边界
 
-- **无外部 Snoop 注入**：`rx_snp` 保持静默，不模拟多核目录或 L3 主动 Snoop；涉及跨核/L3 Snoop 的场景仍需使用 openLLC 模式。
+- **Snoop 注入范围**：仅支持非 Fwd/Stash/Query 的定向调度注入，不模拟完整多核目录协议；涉及跨核 DCT/Fwd 或真实 L3 交互的场景仍需使用 openLLC 模式。
 - **不走 AXI 通道**：INI 中的 AXI 读写延迟不控制 SN 响应时序；如需调整 SN 响应延迟，可通过环境变量 `TLTEST_CHISN_LATENCY` 设置。
 - **固定拓扑**：[vcs_tb_l2sn.sv](../tb/vcs_tb_l2sn.sv) 固定对接单核、单 bank 的 `TestTopMatrixL2SN`，Matrix prefetch 默认关闭。
 - **Trace 统计说明**：现有 Trace summary 的 `R/W/E` 计数不含 MMIO 请求，纯 MMIO 用例显示 `0/0/0` 属正常现象，其正确性由 `MMIOAgent` 与 fence drain 校验保证。

@@ -287,6 +287,30 @@
       "mode": "trace",
       "ini": "configs/coverage/cache-trace.tltest.ini",
       "trace": "traces/coverage/toggle-data-writes.ops"
+    },
+    {
+      "name": "l2sn-snp-selftest",
+      "mode": "trace",
+      "ini": "configs/l2sn-snp-selftest.tltest.ini",
+      "trace": "traces/l2sn-snp-selftest.ops",
+      "chisnp": "traces/l2sn-snp-selftest.snp",
+      "l2sn_only": true
+    },
+    {
+      "name": "d4-snp-tob",
+      "mode": "trace",
+      "ini": "configs/d4-snp-tob.tltest.ini",
+      "trace": "traces/d4-snp-tob.ops",
+      "chisnp": "traces/d4-snp-tob.snp",
+      "l2sn_only": true
+    },
+    {
+      "name": "d4-snp-wb-race",
+      "mode": "trace",
+      "ini": "configs/d4-snp-wb-race.tltest.ini",
+      "trace": "traces/d4-snp-wb-race.ops",
+      "chisnp": "traces/d4-snp-wb-race.snp",
+      "l2sn_only": true
     }
   ]
 }
