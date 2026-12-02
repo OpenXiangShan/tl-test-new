@@ -48,7 +48,7 @@ python3 vcs/scripts/run_coverage_suite.py vcs/suites/full.json --dry-run
 
 ## 套件清单
 
-- `vcs/suites/full.json`：统一全集，目前为 **50 项**（43 项通用 TRACE + 4 项 FUZZ + 3 项标记 `l2sn_only` 的主动 Snoop TRACE；openLLC 模式自动跳过 `l2sn_only` 项，L2SN 模式运行全部 50 项）。
+- `vcs/suites/full.json`：统一全集，目前为 **51 项**（44 项通用 TRACE + 4 项 FUZZ + 3 项标记 `l2sn_only` 的主动 Snoop TRACE；openLLC 模式自动跳过 `l2sn_only` 项，L2SN 模式运行全部 51 项）。
 - `vcs/suites/smoke.json`：三项短测试，用于快速检查执行器和环境。
 
 日常执行和增补任务统一维护 `full.json`。相同操作序列共用 trace，通过不同 INI 保留延迟、seed 和背压等场景差异；有效输入相同的任务只保留一项。4 项 FUZZ 保留各自的 seed、内存配置和 300000 的 maximum_cycle。全集只依赖仓库中的源输入。
