@@ -12,6 +12,7 @@
 * **Verilator:** ```Verilator 5.006+``` 
 
 [**TLDR: Out-of-the-Box Build and Run**](#tldr-out-of-the-box) for quick uasge.
+For **VCS simulation & coverage suites** (openLLC / L2SN), see [vcs/README.md](vcs/README.md) and [vcs/README_REMOTE.md](vcs/README_REMOTE.md).
 
 
 ## Contents
