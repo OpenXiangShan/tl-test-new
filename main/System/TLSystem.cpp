@@ -163,6 +163,10 @@ void TLInitialize(TLSequencer** tltest, PluginManager** plugins, std::function<v
     INI_OVERRIDE_INT("tltest.config", "cagent.d_ready.low",         tlcfg.cagentDReadyLow);
     INI_OVERRIDE_INT("tltest.config", "cagent.d_ready.start",       tlcfg.cagentDReadyStart);
 
+    INI_OVERRIDE_INT("tltest.config", "cagent.b_ready.period",      tlcfg.cagentBReadyPeriod);
+    INI_OVERRIDE_INT("tltest.config", "cagent.b_ready.low",         tlcfg.cagentBReadyLow);
+    INI_OVERRIDE_INT("tltest.config", "cagent.b_ready.start",       tlcfg.cagentBReadyStart);
+
     INI_OVERRIDE_INT("tltest.config", "memory.enable",              tlcfg.memoryEnable);
     INI_OVERRIDE_INT("tltest.config", "memory.start",               tlcfg.memoryStart);
     INI_OVERRIDE_INT("tltest.config", "memory.end",                 tlcfg.memoryEnd);

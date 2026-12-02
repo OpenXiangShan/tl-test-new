@@ -65,6 +65,11 @@ public:
     uint64_t            cagentDReadyLow = 0;
     uint64_t            cagentDReadyStart = 0;
 
+    // Optional periodic TL-C B backpressure; retains the pending-probe guard.
+    uint64_t            cagentBReadyPeriod = 0;
+    uint64_t            cagentBReadyLow = 0;
+    uint64_t            cagentBReadyStart = 0;
+
     uint64_t            memoryEnable;                           // Memory (cacheable) region enable
     uint64_t            memoryStart;                            // Memory (cacheable) region start address
     uint64_t            memoryEnd;                              // Memory (cacheable) region end address

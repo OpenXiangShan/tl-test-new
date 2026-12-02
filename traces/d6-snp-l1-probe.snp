@@ -1,0 +1,18 @@
+# model-cycle hex-address hex-opcode retToSrc
+# Holders must be granted before cycle 1000; all snoops must complete before readback.
+1000 4000 01 0 # CR-T
+1020 4040 02 0 # CR-T
+1040 4080 03 0 # CR-T
+1060 40c0 04 0 # CR-T
+1080 4100 08 0 # CR-T
+1100 4140 07 0 # CR-T
+1120 4180 09 0 # CR-T
+1140 41c0 01 0 # dirty-T
+1160 4200 02 0 # dirty-T
+1180 4240 03 0 # dirty-T
+1200 4280 04 0 # dirty-T
+1220 42c0 08 0 # dirty-T
+1240 4300 07 0 # dirty-T
+1260 4340 09 0 # dirty-T
+1280 4380 07 0 # B
+1300 43c0 09 0 # B

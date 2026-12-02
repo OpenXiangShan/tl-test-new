@@ -761,6 +761,26 @@ module tltest_vcs_tb;
   longint       mmio_pu_data;
   byte          mmio_pu_corrupt;
 
+  // B must use the same posedge payload that the DUT handshakes. When
+  // B.ready rises, SourceB can advance before the negedge DPI exchange.
+  typedef struct packed {
+    logic valid;
+    logic [2:0] opcode;
+    logic [1:0] param;
+    logic [2:0] size;
+    logic [4:0] source;
+    logic [47:0] address;
+    logic [31:0] mask;
+    logic [255:0] data;
+    logic corrupt;
+  } cagent_b_sample_t;
+  cagent_b_sample_t p0_b_sampled;
+  always @(posedge clock) begin
+    if (reset) p0_b_sampled <= '0;
+    else p0_b_sampled <= '{p0_b_valid, p0_b_opcode, p0_b_param, p0_b_size,
+                           p0_b_source, p0_b_address, p0_b_mask, p0_b_data, p0_b_corrupt};
+  end
+
   // Save TL-C D at the actual handshake edge. Reading live D at negedge
   // can see the next queue head after ready rises and lose the consumed beat.
   typedef struct packed {
@@ -808,12 +828,12 @@ module tltest_vcs_tb;
       TileLinkSystemTick(sim_time);
 
       // ---- Push valid+bits (DUT outputs -> tl-test) ----
-      // TL-C D uses the saved posedge fields so changing D.ready cannot
+      // TL-C B/D use saved posedge fields so changing ready cannot
       // make Tock observe a queue head from the next transaction.
       // The other channels retain their existing adapter sampling.
-      SvTileLinkPushChannelB(DEV_L1D, 1'b1, p0_b_valid, p0_b_opcode, p0_b_param,
-                             p0_b_size, {{59{1'b0}}, p0_b_source},
-                             p0_b_address, p0_b_mask, p0_b_data, p0_b_corrupt);
+      SvTileLinkPushChannelB(DEV_L1D, 1'b1, p0_b_sampled.valid, p0_b_sampled.opcode, p0_b_sampled.param,
+                             p0_b_sampled.size, {{59{1'b0}}, p0_b_sampled.source},
+                             p0_b_sampled.address, p0_b_sampled.mask, p0_b_sampled.data, p0_b_sampled.corrupt);
       SvTileLinkPushChannelD(DEV_L1D, 1'b1, p0_d_sampled.valid, p0_d_sampled.opcode, p0_d_sampled.param,
                              p0_d_sampled.size, {{59{1'b0}}, p0_d_sampled.source},
                              {{56{1'b0}}, p0_d_sampled.sink}, p0_d_sampled.denied,

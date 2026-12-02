@@ -1,0 +1,18 @@
+# All 16 independent snoops become eligible at model cycle 1000.
+# CHI sends one request per handshake; L1 probe responses may overlap.
+1000 4000 01 0 # CR-T
+1000 4040 02 0 # CR-T
+1000 4080 03 0 # CR-T
+1000 40c0 04 0 # CR-T
+1000 4100 08 0 # CR-T
+1000 4140 07 0 # CR-T
+1000 4180 09 0 # CR-T
+1000 41c0 01 0 # dirty-T
+1000 4200 02 0 # dirty-T
+1000 4240 03 0 # dirty-T
+1000 4280 04 0 # dirty-T
+1000 42c0 08 0 # dirty-T
+1000 4300 07 0 # dirty-T
+1000 4340 09 0 # dirty-T
+1000 4380 07 0 # B
+1000 43c0 09 0 # B

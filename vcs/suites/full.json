@@ -383,6 +383,30 @@
       "trace": "traces/d4-snp-wb-race.ops",
       "chisnp": "traces/d4-snp-wb-race.snp",
       "l2sn_only": true
+    },
+    {
+      "name": "d6-snp-l1-probe",
+      "mode": "trace",
+      "ini": "configs/d6-snp-l1-probe.tltest.ini",
+      "trace": "traces/d6-snp-l1-probe.ops",
+      "chisnp": "traces/d6-snp-l1-probe.snp",
+      "l2sn_only": true
+    },
+    {
+      "name": "d6-snp-l1-probe-burst",
+      "mode": "trace",
+      "ini": "configs/d6-snp-l1-probe.tltest.ini",
+      "trace": "traces/d6-snp-l1-probe.ops",
+      "chisnp": "traces/d6-snp-l1-probe-burst.snp",
+      "l2sn_only": true
+    },
+    {
+      "name": "d6-snp-l1-probe-burst-held",
+      "mode": "trace",
+      "ini": "configs/d6-snp-l1-probe-burst-held.tltest.ini",
+      "trace": "traces/d6-snp-l1-probe.ops",
+      "chisnp": "traces/d6-snp-l1-probe-burst.snp",
+      "l2sn_only": true
     }
   ]
 }

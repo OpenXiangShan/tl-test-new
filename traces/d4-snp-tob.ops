@@ -3,7 +3,7 @@
 # (state, opcode) cell, every line on its own L2 set (no interference):
 #   UD  0x4000..0x4100  MW agent1 -> dirty TIP, no client holds a copy
 #   UC  0x4140..0x4240  MR agent1 -> clean TIP
-#   SC+ 0x4280..0x4380  LD agent0 -> client0 holds B, directory TRUNK
+#   SC+ 0x4280..0x4380  LD agent0 -> client0 holds B, directory BRANCH
 # Snoop opcodes (see the .snp header): 01 SnpShared, 02 SnpClean,
 # 03 SnpOnce, 04 SnpNotSharedDirty, 08 SnpCleanShared. Expected (measured
 # in l2sn-snp-selftest): dirty holders answer SnpRespData with PassDirty,
@@ -77,7 +77,7 @@ MR 0x000000030b40 1
 MR 0x000000030b80 1
 MR 0x000000030bc0 1
 FE 0x000000000000 0
-# phase 3: readback every matrix line (SC rows also exercise Get@TRUNK probe)
+# phase 3: readback every matrix line
 MR 0x000000004000 1
 MR 0x000000004040 1
 MR 0x000000004080 1

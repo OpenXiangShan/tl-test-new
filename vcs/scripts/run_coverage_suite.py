@@ -38,11 +38,11 @@ def read_ini(path):
     return parser
 
 
-def backpressure(parser):
-    values = {key: int(parser.get('tltest.config', 'cagent.d_ready.' + key, fallback='0'), 0)
+def backpressure(parser, channel):
+    values = {key: int(parser.get('tltest.config', 'cagent.' + channel + '_ready.' + key, fallback='0'), 0)
               for key in ('period', 'low', 'start')}
     if min(values.values()) < 0 or (values['low'] and values['low'] >= values['period']):
-        raise ValueError('D.ready settings require nonnegative values and low < period when enabled')
+        raise ValueError(channel.upper() + '.ready settings require nonnegative values and low < period when enabled')
     return dict(enabled=bool(values['low']), period_ticks=values['period'],
                 low_ticks=values['low'], start_ticks=values['start'])
 
@@ -116,7 +116,8 @@ def load_suite(path, root=None):
                 raise ValueError(name + ': INI must include trace.filepath for the backend override')
         elif trace_enabled:
             raise ValueError(name + ': fuzz INI must disable trace.enable')
-        job['d_ready_backpressure'] = backpressure(parser)
+        job['d_ready_backpressure'] = backpressure(parser, 'd')
+        job['b_ready_backpressure'] = backpressure(parser, 'b')
         jobs.append(job)
     return dict(version=1, name=data['name'], description=data.get('description', ''),
                 manifest=str(path), manifest_sha256=sha256(path), jobs=jobs)
@@ -175,6 +176,17 @@ def command_for(target, local, **variables):
     return prefix + [target] + [key + '=' + str(value) for key, value in variables.items()]
 
 
+def snoop_schedule(path):
+    rows = []
+    for line in Path(path).read_text().splitlines():
+        fields = line.split('#', 1)[0].split()
+        if fields:
+            if len(fields) != 4:
+                raise ValueError('snoop schedule requires cycle/address/opcode/retToSrc')
+            rows.append((int(fields[0]), int(fields[1], 16), int(fields[2], 16), int(fields[3])))
+    return rows
+
+
 def check_run(job, run_dir, vdb, report):
     log = run_dir / 'simv.log'
     text = log.read_text(errors='replace')
@@ -207,14 +219,15 @@ def check_run(job, run_dir, vdb, report):
         if not snp:
             raise ValueError('active snoop summary is missing')
         issued, completed, outstanding = map(int, snp[-1])
-        if issued <= 0 or issued != completed or outstanding != 0:
-            raise ValueError('active snoops did not complete cleanly (issued={}, completed={}, outstanding={})'.format(
-                issued, completed, outstanding))
-        completion['snoops'] = dict(issued=issued, completed=completed, outstanding=outstanding)
+        planned = len(snoop_schedule(job['chisnp']))
+        if issued != planned or issued <= 0 or issued != completed or outstanding != 0:
+            raise ValueError('active snoops did not complete cleanly (planned={}, issued={}, completed={}, outstanding={})'.format(
+                planned, issued, completed, outstanding))
+        completion['snoops'] = dict(planned=planned, issued=issued, completed=completed, outstanding=outstanding)
     if not vdb.is_dir():
         raise ValueError('coverage database is missing')
     return dict(coverage=read_coverage(report), **completion,
-                d_ready_backpressure=backpressure(parser), effective_ini=str(effective),
+                d_ready_backpressure=backpressure(parser, 'd'), b_ready_backpressure=backpressure(parser, 'b'), effective_ini=str(effective),
                 effective_ini_sha256=sha256(effective), simv_log=str(log), simv_log_sha256=sha256(log))
 
 
@@ -245,14 +258,16 @@ def write_summary(output, summary):
     rows = ['# Coverage suite: ' + summary['suite'], '',
             'Status: **{}**. Only passing jobs in this invocation are merged.'.format(summary['status']), '',
             'Parallel jobs: {}. Preparation: {}.'.format(summary['parallelism'], summary['preparation']['status']), '',
-            '| Job | Mode | Status | INI | D.ready period/low/start (ticks) | Line | Condition | Toggle |',
-            '|---|---|---|---|---|---|---|---|']
+            '| Job | Mode | Status | INI | D.ready period/low/start (ticks) | B.ready period/low/start (ticks) | Line | Condition | Toggle |',
+            '|---|---|---|---|---|---|---|---|---|']
     for job in summary['jobs']:
         bp = job['d_ready_backpressure']
         settings = '{}/{}/{}'.format(bp['period_ticks'], bp['low_ticks'], bp['start_ticks']) if bp['enabled'] else 'off'
+        bbp = job['b_ready_backpressure']
+        bsettings = '{}/{}/{}'.format(bbp['period_ticks'], bbp['low_ticks'], bbp['start_ticks']) if bbp['enabled'] else 'off'
         metrics = job.get('coverage', {})
-        rows.append('| {} | {} | {} | {} | {} | {} | {} | {} |'.format(
-            job['name'], job['mode'], job['status'], job['ini'], settings,
+        rows.append('| {} | {} | {} | {} | {} | {} | {} | {} | {} |'.format(
+            job['name'], job['mode'], job['status'], job['ini'], settings, bsettings,
             *(format_metric(metrics.get(key)) for key in METRICS)))
     rows += ['', '## Merged coverage', '']
     for key in METRICS:

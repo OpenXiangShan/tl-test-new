@@ -118,6 +118,8 @@ namespace tl_agent {
         this->cycles = cycles;
         tlc_assert(cfg->cagentDReadyLow == 0 || cfg->cagentDReadyLow < cfg->cagentDReadyPeriod,
             this, "cagent.d_ready.low must be less than period to allow D to drain");
+        tlc_assert(cfg->cagentBReadyLow == 0 || cfg->cagentBReadyLow < cfg->cagentBReadyPeriod,
+            this, "cagent.b_ready.low must be less than period to allow B to drain");
         this->tick = 0;
         this->localBoard = new LocalScoreBoard();
         this->idMap = new IDMapScoreBoard();
@@ -1816,7 +1818,10 @@ namespace tl_agent {
         this->port->d.ready = cfg->cagentDReadyLow == 0
             || tick < cfg->cagentDReadyStart
             || (tick - cfg->cagentDReadyStart) % cfg->cagentDReadyPeriod >= cfg->cagentDReadyLow;
-        this->port->b.ready = !(pendingB.is_pending());
+        this->port->b.ready = !pendingB.is_pending()
+            && (cfg->cagentBReadyLow == 0
+                || tick < cfg->cagentBReadyStart
+                || (tick - cfg->cagentBReadyStart) % cfg->cagentBReadyPeriod >= cfg->cagentBReadyLow);
 
         if (pendingA.is_pending()) {
             // TODO: do delay here
