@@ -6,6 +6,9 @@
 // Returns -1 if the system/port/address is unavailable.
 extern "C" int MemoryReadByte(int portId, uint64_t addr);
 extern "C" int MemoryWriteByte(int portId, uint64_t addr, uint8_t data);
+// Notify the global scoreboard that an external snoop (e.g., SnpMakeInvalid)
+// discarded cached dirty data at addr so reads may legally return backing memory.
+extern "C" void MemoryInvalidateLine(uint64_t addr);
 
 
 /*

@@ -136,6 +136,11 @@ void ChiSnCore::set_memory_backend(
   write_byte_ = std::move(write_byte);
 }
 
+void ChiSnCore::set_invalidate_callback(
+    std::function<void(uint64_t)> on_invalidate) {
+  on_invalidate_ = std::move(on_invalidate);
+}
+
 void ChiSnCore::load(uint64_t address, const std::vector<uint8_t>& bytes) {
   for (size_t i = 0; i < bytes.size(); ++i) {
     const uint64_t addr = address + i;
@@ -441,6 +446,9 @@ ChiSnCore::PendingSnoop* ChiSnCore::find_snoop(uint32_t txn_id) {
 
 void ChiSnCore::complete_snoop(PendingSnoop* snoop, bool returned_data,
                                uint32_t resp_value) {
+  if (snoop->opcode == kChiSnpMakeInvalid && !returned_data && on_invalidate_) {
+    on_invalidate_(snoop->addr);
+  }
   SnoopRecord record;
   record.txn_id = snoop->txn_id;
   record.opcode = snoop->opcode;
