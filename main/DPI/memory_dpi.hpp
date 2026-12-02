@@ -2,6 +2,11 @@
 
 #include <cstdint>
 
+// Functional access to the same backing memory used by AXI and scoreboards.
+// Returns -1 if the system/port/address is unavailable.
+extern "C" int MemoryReadByte(int portId, uint64_t addr);
+extern "C" int MemoryWriteByte(int portId, uint64_t addr, uint8_t data);
+
 
 /*
 * DPI functions to connect AXI Channel AW
