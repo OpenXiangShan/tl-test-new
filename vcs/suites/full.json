@@ -343,6 +343,24 @@
       "trace": "traces/d4-cbo-clean.ops"
     },
     {
+      "name": "d5-share-matrix",
+      "mode": "trace",
+      "ini": "configs/d5-share-matrix.tltest.ini",
+      "trace": "traces/d5-share-matrix.ops"
+    },
+    {
+      "name": "d5-cmo-matrix",
+      "mode": "trace",
+      "ini": "configs/d5-cmo-matrix.tltest.ini",
+      "trace": "traces/d5-cmo-matrix.ops"
+    },
+    {
+      "name": "d5-mmio-matrix",
+      "mode": "trace",
+      "ini": "configs/d5-mmio-matrix.tltest.ini",
+      "trace": "traces/d5-mmio-matrix.ops"
+    },
+    {
       "name": "l2sn-snp-selftest",
       "mode": "trace",
       "ini": "configs/l2sn-snp-selftest.tltest.ini",
