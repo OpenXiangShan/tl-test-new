@@ -129,6 +129,7 @@ public:
     L2ToL1HintPort& L2ToL1Hint(int deviceId) noexcept;
 
     MemoryAgent&   Memory(int deviceId) noexcept;
+    void           InvalidateGlobalLine(paddr_t addr) noexcept;
 
     MemoryAXIPort*  MemoryAXI() noexcept;
     MemoryAXIPort&  MemoryAXI(int deviceId) noexcept;

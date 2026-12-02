@@ -141,6 +141,9 @@ class ChiSnCore {
   // Optional external backing; standalone tests use the sparse memory below.
   void set_memory_backend(std::function<uint8_t(uint64_t)> read_byte,
                           std::function<void(uint64_t, uint8_t)> write_byte);
+  // Optional callback invoked when SnpMakeInvalid discards a cached line
+  // without writeback, so an external scoreboard can fall back to memory.
+  void set_invalidate_callback(std::function<void(uint64_t)> on_invalidate);
 
   // Backdoor memory access used for memory_init and memory_expect.
   void load(uint64_t address, const std::vector<uint8_t>& bytes);
@@ -313,6 +316,7 @@ class ChiSnCore {
 
   std::function<uint8_t(uint64_t)> read_byte_;
   std::function<void(uint64_t, uint8_t)> write_byte_;
+  std::function<void(uint64_t)> on_invalidate_;
 
   // Sparse 64B-line memory (used when no external backend is attached).
   std::map<uint64_t, std::array<uint8_t, kChiLineBytes>> memory_;

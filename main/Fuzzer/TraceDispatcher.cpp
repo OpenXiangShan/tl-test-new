@@ -316,6 +316,13 @@ void TraceDispatcher::send()
                 auto& slot   = tlWritten[entry.addr & ~uint64_t(0x3F)];
                 std::copy(payload->data, payload->data + DATASIZE, slot.begin());
             }
+            else if (static_cast<size_t>(entry.agentId) < cAgentCount &&
+                     (entry.op == TraceOp::WRITE || entry.op == TraceOp::CREAD || entry.op == TraceOp::EVICT))
+            {
+                // CAgent generates random dirty bytes on ReleaseData/ProbeAckData,
+                // so any earlier deterministic UL/M write to this line is superseded.
+                cAgentTouched.insert(entry.addr & ~uint64_t(0x3F));
+            }
 
             if (entry.op == TraceOp::READ || entry.op == TraceOp::CREAD)
                 numReadSent++;
@@ -435,7 +442,7 @@ void TraceDispatcher::final_memory_verify(const uint8_t* pmem, uint64_t memStart
                 break;
             }
         }
-        if (overlapsMmio)
+        if (overlapsMmio || cAgentTouched.count(block))
         {
             ambiguous++;
             continue;

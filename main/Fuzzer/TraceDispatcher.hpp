@@ -6,6 +6,7 @@
 #include <deque>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "../Base/TLLocal.hpp"
 #include "../TLAgent/CAgent.h"
@@ -64,6 +65,9 @@ private:
     // a full 64B block; MMIO writes a full 8B granule).
     std::unordered_map<uint64_t, std::array<uint8_t, DATASIZE>>     tlWritten;
     std::unordered_map<uint64_t, std::array<uint8_t, DATASIZE_MMIO>> mmioWritten;
+    // 64B blocks touched by CAgent write/promote/evict, which may write back
+    // random dirty data on ReleaseData/ProbeAckData and supersede tlWritten.
+    std::unordered_set<uint64_t>                                    cAgentTouched;
 
 private:
     tl_agent::ActionDenialEnum send_single_request(const TraceEntry& entry);

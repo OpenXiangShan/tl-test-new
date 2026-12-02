@@ -687,6 +687,13 @@ extern "C" int MemoryWriteByte(int portId, uint64_t addr, uint8_t data)
     return 0;
 }
 
+extern "C" void MemoryInvalidateLine(uint64_t addr)
+{
+    if (!passive || passive->GetState() == TLSequencer::State::NOT_INITIALIZED)
+        return;
+    passive->InvalidateGlobalLine(addr);
+}
+
 /*
 * DPI functions to connect Memory Backend AXI Channel AW
 */

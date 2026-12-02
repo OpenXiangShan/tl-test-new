@@ -71,6 +71,8 @@ class Runner {
         [this](uint64_t addr, uint8_t value) {
           if (MemoryWriteByte(0, addr, value) < 0) memory_error(addr);
         });
+    core_.set_invalidate_callback(
+        [](uint64_t addr) { MemoryInvalidateLine(addr); });
     snoop_schedule_.clear();
     const char* latency_env = std::getenv("TLTEST_CHISN_LATENCY");
     if (latency_env != nullptr && latency_env[0] != '\0') {

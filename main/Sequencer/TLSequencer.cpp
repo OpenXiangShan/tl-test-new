@@ -749,3 +749,12 @@ TLSequencer::MemoryAgent& TLSequencer::Memory(int deviceId) noexcept
 {
     return *(memories[deviceId]);
 }
+
+void TLSequencer::InvalidateGlobalLine(paddr_t addr) noexcept
+{
+    if (!globalBoard)
+        return;
+    const paddr_t aligned = addr & ~paddr_t(0x3F);
+    globalBoard->grant_memory_alt(nullptr, aligned);
+    globalBoard->reclaim_memory_alt(nullptr, aligned);
+}
