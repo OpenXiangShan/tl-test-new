@@ -31,7 +31,7 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-setup
 ### 2. 运行回归
 
 ```bash
-# 运行 full.json 全部 51 项（含 3 项 L2SN 主动 Snoop 用例，默认 8 路并行）
+# 运行 full.json 全量回归（含 L2SN 主动 Snoop 用例，默认 8 路并行）
 vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite
 
 # 调整并行度，或在修改 RTL / testbench / DPI 后强制重编 simv

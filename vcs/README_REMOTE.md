@@ -8,7 +8,7 @@
 
 ## 两种仿真模式速查
 
-| 模式 | 拓扑 | 首次准备 | 运行全量 47 项套件 |
+| 模式 | 拓扑 | 首次准备 | 运行全量套件 |
 |---|---|---|---|
 | **openLLC**（默认） | `L1D/Matrix → CoupledL2 → openLLC → AXI` | `vcs/scripts/run_vcs_remote.sh vcs-setup` | `vcs/scripts/run_vcs_remote.sh vcs-coverage-suite` |
 | **L2SN** | `L1D/Matrix → CoupledL2 → ChiSnCore` | `vcs/scripts/run_vcs_remote.sh vcs-l2sn-setup` | `vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite` |

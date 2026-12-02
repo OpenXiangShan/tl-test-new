@@ -48,10 +48,10 @@ python3 vcs/scripts/run_coverage_suite.py vcs/suites/full.json --dry-run
 
 ## 套件清单
 
-- `vcs/suites/full.json`：统一全集，目前为 **51 项**（44 项通用 TRACE + 4 项 FUZZ + 3 项标记 `l2sn_only` 的主动 Snoop TRACE；openLLC 模式自动跳过 `l2sn_only` 项，L2SN 模式运行全部 51 项）。
-- `vcs/suites/smoke.json`：三项短测试，用于快速检查执行器和环境。
+- `vcs/suites/full.json`：统一全集，包含通用 TRACE、FUZZ 以及标记 `l2sn_only` 的 L2SN 专属用例（openLLC 模式自动跳过 `l2sn_only` 项，L2SN 模式运行全部项）。
+- `vcs/suites/smoke.json`：短测试，用于快速检查执行器和环境。
 
-日常执行和增补任务统一维护 `full.json`。相同操作序列共用 trace，通过不同 INI 保留延迟、seed 和背压等场景差异；有效输入相同的任务只保留一项。4 项 FUZZ 保留各自的 seed、内存配置和 300000 的 maximum_cycle。全集只依赖仓库中的源输入。
+日常执行和增补任务统一维护 `full.json`。相同操作序列共用 trace，通过不同 INI 保留延迟、seed 和背压等场景差异；有效输入相同的任务只保留一项。FUZZ 项保留各自的 seed、内存配置和 300000 的 maximum_cycle。全集只依赖仓库中的源输入。
 
 配置可在不同 trace 间复用。例如，`configs/coverage/cache-trace.tltest.ini` 用于缓存与 Matrix 基线，`configs/tltest-mmio.tltest.ini` 用于 MMIO 读写基线。清单中的 `trace` 会覆盖 INI 的默认路径。单独运行时也应显式配对，例如：
 
@@ -139,7 +139,7 @@ python3 vcs/scripts/run_coverage_suite.py vcs/suites/full.json \
 每项必须满足：
 
 - 后端正常退出、仿真达到 `tl-test subsystem FINISHED`，没有 Fatal/断言失败/数据不匹配。
-- TRACE 项的读、写、逐出实际收发计数相等，pending_entries 为 0。FUZZ 项按现有 fuzzer 的 FINISHED 验收；原有 4 项在 maximum_cycle 后结束，不能把它表述为所有在途事务已排空。
+- TRACE 项的读、写、逐出实际收发计数相等，pending_entries 为 0。FUZZ 项按现有 fuzzer 的 FINISHED 验收（到达 maximum_cycle 后结束，不能把它表述为所有在途事务已排空）。
 - 输入 trace（TRACE 项）、有效 INI、SHA256 与清单对应；覆盖率报告包含全部三个指标，统计分母一致。
 
 失败项会记录原因、隔离 VDB，并继续后续任务。模拟器超时在 EDA 主机上生效，先 TERM、10 秒后仍未退出则强制结束；外层另留 180 秒用于 SSH、编译和报告生成。每个本机 launcher 使用独立进程组；外层超时时先向该组发送 TERM，最多等待 10 秒，再 KILL 残留进程。即使 launcher 先退出，也会清理其进程组内的后代，完成后才释放该任务的并发名额。
