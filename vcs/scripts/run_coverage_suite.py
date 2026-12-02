@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a JSON list of trace or fuzz jobs and merge only passing coverage databases."""
+"""Run coverage jobs locally in an initialized EDA environment and merge passing databases."""
 import argparse
 import configparser
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -194,8 +194,8 @@ def run_command(command, env, log_path, timeout):
                 return dict(returncode=None, timed_out=True)
 
 
-def command_for(target, local, **variables):
-    prefix = ['make', '-C', str(PROJECT_ROOT)] if local else [str(PROJECT_ROOT / 'vcs/scripts/run_vcs_remote.sh')]
+def command_for(target, **variables):
+    prefix = ['make', '-C', str(PROJECT_ROOT)]
     return prefix + [target] + [key + '=' + str(value) for key, value in variables.items()]
 
 
@@ -332,7 +332,7 @@ def check_chisn_counts(log, expectations):
     return counts
 
 
-def run_job(spec, base_env, coverage_dir, run_root, output, local):
+def run_job(spec, base_env, coverage_dir, run_root, output):
     """Workers own only their job files; the coordinator owns all suite summaries."""
     job = dict(spec, status='running', error=None)
     env = base_env.copy()
@@ -352,9 +352,9 @@ def run_job(spec, base_env, coverage_dir, run_root, output, local):
     run_dir = Path(str(run_root) + '_' + job['name'])
     launch_log = output / 'launch' / (job['name'] + '.log')
     if job['mode'] == 'trace':
-        command = command_for('vcs-coverage-case', local, NAME=job['name'], INI=job['ini'], TRACE_FILE=job['trace'])
+        command = command_for('vcs-coverage-case', NAME=job['name'], INI=job['ini'], TRACE_FILE=job['trace'])
     else:
-        command = command_for('vcs-coverage-fuzz', local, NAME=job['name'], INI=job['ini'])
+        command = command_for('vcs-coverage-fuzz', NAME=job['name'], INI=job['ini'])
     job.update(command=command, launch_log=str(launch_log), vdb=str(vdb), report=str(report))
     start = time.monotonic()
     job['started_at'] = datetime.now(timezone.utc).isoformat()
@@ -387,7 +387,7 @@ def run_job(spec, base_env, coverage_dir, run_root, output, local):
     return job
 
 
-def run_suite(suite, output, local=False, parallelism=8):
+def run_suite(suite, output, parallelism=64):
     if type(parallelism) is not int or parallelism <= 0:
         raise ValueError('parallelism must be a positive integer')
     output = Path(output).resolve()
@@ -413,7 +413,7 @@ def run_suite(suite, output, local=False, parallelism=8):
     # Prepare once before any simulation; workers cannot trigger forced rebuilds.
     prepare_log = output / 'launch/prepare.log'
     try:
-        result = run_command(command_for('vcs-coverage-prepare', local), base_env, prepare_log, 600)
+        result = run_command(command_for('vcs-coverage-prepare'), base_env, prepare_log, 600)
         if result['timed_out'] or result['returncode'] != 0:
             raise ValueError('coverage cache preparation failed; see ' + str(prepare_log))
         summary['preparation'] = dict(status='passed', log=str(prepare_log), **result)
@@ -436,7 +436,7 @@ def run_suite(suite, output, local=False, parallelism=8):
             job = summary['jobs'][index]
             job['status'] = 'running'
             print('[{}/{}] {}: running'.format(index + 1, len(active_jobs), job['name']), flush=True)
-            future = pool.submit(run_job, active_jobs[index], base_env, coverage_dir, run_root, output, local)
+            future = pool.submit(run_job, active_jobs[index], base_env, coverage_dir, run_root, output)
             pending[future] = index
 
         while next_index < min(parallelism, len(active_jobs)):
@@ -476,7 +476,7 @@ def run_suite(suite, output, local=False, parallelism=8):
             actual = {p.resolve() for p in (coverage_dir / 'vdb').glob('*.vdb')}
             if actual != expected:
                 raise ValueError('merge input does not match passing suite jobs')
-            result = run_command(command_for('vcs-coverage-merge', local), base_env, merge_log, 600)
+            result = run_command(command_for('vcs-coverage-merge'), base_env, merge_log, 600)
             if result['timed_out'] or result['returncode'] != 0:
                 raise ValueError('coverage merge failed; see ' + str(merge_log))
             merged = read_coverage(coverage_dir / 'report_merged')
@@ -514,10 +514,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('suite', nargs='?', default=str(PROJECT_ROOT / 'vcs/suites/full.json'),
                         help='JSON suite (default: vcs/suites/full.json); paths are relative to the project root')
-    parser.add_argument('-j', '--jobs', type=positive_int, default=8, help='maximum concurrent jobs (default: 8; use 1 for serial)')
+    parser.add_argument('-j', '--jobs', type=positive_int, default=64, help='maximum concurrent jobs (default: 64; use 1 for serial)')
     parser.add_argument('--output', type=Path, help='new output directory (must not already exist)')
     parser.add_argument('--dry-run', action='store_true', help='validate and show all trace/INI settings without running')
-    parser.add_argument('--local', action='store_true', help='run make locally inside an initialized EDA environment')
     args = parser.parse_args(argv)
     try:
         suite = load_suite(args.suite)
@@ -527,7 +526,7 @@ def main(argv=None):
             return 0
         output = args.output or PROJECT_ROOT / 'build_vcs/suites' / suite['name'] / (
             datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid.uuid4().hex[:8])
-        return 0 if run_suite(suite, output, args.local, args.jobs)['status'] == 'passed' else 1
+        return 0 if run_suite(suite, output, parallelism=args.jobs)['status'] == 'passed' else 1
     except (ValueError, OSError, configparser.Error, ET.ParseError) as exc:
         print('error: ' + str(exc), file=sys.stderr)
         return 2

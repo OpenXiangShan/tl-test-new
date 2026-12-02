@@ -1,26 +1,28 @@
 # VCS 覆盖率测试套件
 
-套件文件列举每次运行的名称、trace 和 INI。执行器默认最多同时运行 8 项，按清单顺序汇总实际配置、背压参数及检查结果，最后合并本次通过项的 VDB。
+套件文件列举每次运行的名称、trace 和 INI。按清单顺序汇总实际配置、背压参数及检查结果，最后合并本次通过项的 VDB。
 
 ## 一键运行
 
 在 `tl-test-new` 目录执行：
 
 ```bash
-python3 vcs/scripts/run_coverage_suite.py
+vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite
+# openLLC 模式：
+vcs/scripts/run_vcs_remote.sh vcs-coverage-suite
 ```
 
 并行度通过 `--jobs`（缩写 `-j`）设置：
 
 ```bash
-python3 vcs/scripts/run_coverage_suite.py             # 默认最多 8 项并发
+python3 vcs/scripts/run_coverage_suite.py             # 默认最多 64 项并发
 python3 vcs/scripts/run_coverage_suite.py --jobs 4    # 最多 4 项并发
 python3 vcs/scripts/run_coverage_suite.py -j 1        # 串行运行
 ```
 
 该值限制同时执行的任务数量，各任务的仿真和报告阶段都包含在内。
 
-不指定文件时默认读取 `vcs/suites/full.json`。默认通过现有 `vcs/scripts/run_vcs_remote.sh` 在 eda01 执行。沿用 `vcs/README_REMOTE.md` 中准备好的环境和 DPI 库，复用现有 VCS 编译缓存；首次缺少 simv 时自动编译。
+不指定文件时默认读取 `vcs/suites/full.json`。客户端通过 `vcs/scripts/run_vcs_remote.sh` 将整个 suite 放到 eda01 执行。沿用 `vcs/README_REMOTE.md` 中准备好的环境和 DPI 库，复用现有 VCS 编译缓存；首次缺少 simv 时自动编译。
 
 也可以从远端入口发起整套任务：
 
@@ -28,7 +30,7 @@ python3 vcs/scripts/run_coverage_suite.py -j 1        # 串行运行
 vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE=vcs/suites/full.json
 ```
 
-远端 make 入口通过 `SUITE_JOBS` 设置并行度，默认同样为 8：
+远端 make 入口通过 `SUITE_JOBS` 设置并行度，默认为 64：
 
 ```bash
 vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE_JOBS=4
@@ -36,7 +38,6 @@ vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE_JOBS=4
 
 L2SN 模式复用同一份 `full.json` 与执行器，只需改用 `vcs-l2sn-coverage-suite`（准备与运行见 [L2SN 验证参考说明](L2SN.md)）。
 
-已初始化 EDA 环境的主机可使用 `--local`，直接调用本机 make。
 
 预检清单、查看每条 trace 的实际背压参数：
 
@@ -142,7 +143,7 @@ python3 vcs/scripts/run_coverage_suite.py vcs/suites/full.json \
 - TRACE 项的读、写、逐出实际收发计数相等，pending_entries 为 0。FUZZ 项按现有 fuzzer 的 FINISHED 验收（到达 maximum_cycle 后结束，不能把它表述为所有在途事务已排空）。
 - 输入 trace（TRACE 项）、有效 INI、SHA256 与清单对应；覆盖率报告包含全部三个指标，统计分母一致。
 
-失败项会记录原因、隔离 VDB，并继续后续任务。模拟器超时在 EDA 主机上生效，先 TERM、10 秒后仍未退出则强制结束；外层另留 180 秒用于 SSH、编译和报告生成。每个本机 launcher 使用独立进程组；外层超时时先向该组发送 TERM，最多等待 10 秒，再 KILL 残留进程。即使 launcher 先退出，也会清理其进程组内的后代，完成后才释放该任务的并发名额。
+失败项会记录原因、隔离 VDB，并继续后续任务。模拟器超时在 EDA 主机上生效，先 TERM、10 秒后仍未退出则强制结束；外层另留 180 秒用于 启动、编译和报告生成。每个本机 launcher 使用独立进程组；外层超时时先向该组发送 TERM，最多等待 10 秒，再 KILL 残留进程。即使 launcher 先退出，也会清理其进程组内的后代，完成后才释放该任务的并发名额。
 
 合并只使用通过项，检查输入集合及覆盖率分母，并确认合并后的已覆盖数满足集合并集的上下界。汇总记录 simulator、DPI 库、TB 和 coverage hierarchy 的 SHA256，检查套件期间这些构建输入没有变化。
 

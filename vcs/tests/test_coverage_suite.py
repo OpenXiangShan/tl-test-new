@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Integration tests of suite orchestration using a fake EDA launcher, never VCS."""
+"""Integration tests of suite orchestration using local make with a fake simulation backend, never VCS."""
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
@@ -92,7 +92,7 @@ config.read(ini)
 mode = config.get("fake", "mode", fallback="pass")
 (coverage / "vdb" / (name + ".vdb")).mkdir(parents=True, exist_ok=True)
 if mode == "timeout":
-    # The real backend bounds the simulator separately from the SSH/tooling
+    # The real backend bounds the simulator separately from the launch/tooling
     # allowance. Emulate its timeout status without waiting for that allowance.
     if float(os.environ.get("TLTEST_VCS_TIMEOUT", "0")) <= 0:
         raise SystemExit("suite did not pass a simulator timeout")
@@ -131,9 +131,13 @@ class CoverageSuiteTests(unittest.TestCase):
         self.assertTrue(RUNNER.is_file(), "suite runner is missing")
         for source in (VCS_DIR / "scripts").glob("*.py"):
             shutil.copy2(source, self.root / "vcs/scripts" / source.name)
-        fake = self.root / "vcs/scripts/run_vcs_remote.sh"
+        fake = self.root / "vcs/scripts/fake_backend.py"
         fake.write_text(FAKE_LAUNCHER)
         fake.chmod(0o755)
+        targets = "vcs-coverage-prepare vcs-coverage-case vcs-coverage-fuzz vcs-coverage-merge"
+        (self.root / "Makefile").write_text(
+            ".PHONY: " + targets + "\n" + targets + ":\n"
+            + "\t" + sys.executable + ' vcs/scripts/fake_backend.py $@ "NAME=$(NAME)" "INI=$(INI)" $(if $(TRACE_FILE),"TRACE_FILE=$(TRACE_FILE)")\n')
         self.trace = self.root / "traces/shared.ops"
         self.trace.write_text("LD 0x1000 0\nFE 0x0 0\n")
         self.make_ini("normal")
@@ -216,7 +220,7 @@ class CoverageSuiteTests(unittest.TestCase):
         self.assertTrue((self.output / "coverage/report_merged/session.xml").is_file())
         summary = self.result_json()
         self.assertEqual("passed", summary["status"])
-        self.assertEqual(8, summary["parallelism"])
+        self.assertEqual(64, summary["parallelism"])
         self.assertEqual([False, True], [r["d_ready_backpressure"]["enabled"] for r in summary["jobs"]])
         self.assertEqual(192, summary["jobs"][1]["d_ready_backpressure"]["low_ticks"])
         self.assertEqual(4, summary["jobs"][0]["coverage"]["Cond"]["covered"])
@@ -327,12 +331,12 @@ class CoverageSuiteTests(unittest.TestCase):
         merge_time = next(e["time"] for e in self.events() if e["stage"] == "merge")
         self.assertGreaterEqual(merge_time, max(ended.values()))
 
-    def test_default_parallelism_reaches_eight_without_exceeding_it(self):
+    def test_default_parallelism_allows_all_jobs_below_sixty_four(self):
         names = ["case{:02d}".format(i) for i in range(10)]
         result = self.run_suite([self.job(name) for name in names], env={"FAKE_CASE_DELAY": "0.5"})
         self.assertEqual(0, result.returncode, result.stdout)
-        self.assertEqual(8, self.result_json()["parallelism"])
-        self.assertEqual(8, self.peak_simulations())
+        self.assertEqual(64, self.result_json()["parallelism"])
+        self.assertEqual(10, self.peak_simulations())
         self.assertEqual(names, [job["name"] for job in self.result_json()["jobs"]])
         ended = [e["time"] for e in self.events() if e["stage"] == "end"]
         merge_time = next(e["time"] for e in self.events() if e["stage"] == "merge")

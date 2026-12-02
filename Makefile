@@ -3,7 +3,7 @@ THREADS 		?= 1
 
 SUFFIX ?=
 SUITE ?= vcs/suites/full.json
-SUITE_JOBS ?= 8
+SUITE_JOBS ?= 64
 
 define tltest_path_with_suffix
 $(if $(strip $(SUFFIX)),$1_$(SUFFIX),$1)
