@@ -65,8 +65,8 @@ def load_suite(path, root=None):
         raise ValueError('suite jobs must be a nonempty list')
     names, jobs = set(), []
     for entry in data['jobs']:
-        if not isinstance(entry, dict) or set(entry) - {'name', 'mode', 'trace', 'ini', 'timeout_seconds', 'run_args'}:
-            raise ValueError('each job supports name, mode, trace, ini, timeout_seconds and run_args')
+        if not isinstance(entry, dict) or set(entry) - {'name', 'mode', 'trace', 'ini', 'chisnp', 'l2sn_only', 'timeout_seconds', 'run_args'}:
+            raise ValueError('each job supports name, mode, trace, ini, chisnp, l2sn_only, timeout_seconds and run_args')
         name = entry.get('name')
         if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or name in names:
             raise ValueError('job names must be unique safe identifiers: ' + str(name))
@@ -85,6 +85,20 @@ def load_suite(path, root=None):
                 raise ValueError(name + ': file not found: ' + str(target))
             job[key] = str(target)
             job[key + '_sha256'] = sha256(target)
+        if 'chisnp' in entry:
+            if not isinstance(entry['chisnp'], str) or not entry['chisnp']:
+                raise ValueError(name + ': chisnp must be a nonempty path string')
+            target = (root / entry['chisnp']).resolve()
+            if not target.is_file():
+                raise ValueError(name + ': file not found: ' + str(target))
+            job['chisnp'] = str(target)
+            job['chisnp_sha256'] = sha256(target)
+        if 'l2sn_only' in entry:
+            if type(entry['l2sn_only']) is not bool:
+                raise ValueError(name + ': l2sn_only must be a boolean')
+            job['l2sn_only'] = entry['l2sn_only']
+        elif 'chisnp' in entry:
+            job['l2sn_only'] = True
         job['timeout_seconds'] = entry.get('timeout_seconds', defaults.get('timeout_seconds', 300))
         if type(job['timeout_seconds']) is not int or job['timeout_seconds'] <= 0:
             raise ValueError(name + ': timeout_seconds must be a positive integer')
@@ -188,6 +202,15 @@ def check_run(job, run_dir, vdb, report):
                           maximum_cycle=int(parser.get('tltest.config', 'maximum_cycle', fallback='0'), 0))
     if dict(original) != dict(parser):
         raise ValueError('effective INI differs from requested configuration')
+    if job.get('chisnp'):
+        snp = re.findall(r'\[ChiSnSnp-FINAL\] snoops issued=(\d+) completed=(\d+) outstanding=(\d+)', text)
+        if not snp:
+            raise ValueError('active snoop summary is missing')
+        issued, completed, outstanding = map(int, snp[-1])
+        if issued <= 0 or issued != completed or outstanding != 0:
+            raise ValueError('active snoops did not complete cleanly (issued={}, completed={}, outstanding={})'.format(
+                issued, completed, outstanding))
+        completion['snoops'] = dict(issued=issued, completed=completed, outstanding=outstanding)
     if not vdb.is_dir():
         raise ValueError('coverage database is missing')
     return dict(coverage=read_coverage(report), **completion,
@@ -254,11 +277,18 @@ def fail_job(job, error, coverage_dir):
         job['quarantined_vdb'] = str(quarantine)
 
 
+def is_l2sn_mode(env):
+    return Path(env.get('TLTEST_VCS_TB', '')).name == 'vcs_tb_l2sn.sv'
+
+
 def run_job(spec, base_env, coverage_dir, run_root, output, local):
     """Workers own only their job files; the coordinator owns all suite summaries."""
     job = dict(spec, status='running', error=None)
     env = base_env.copy()
-    env.update(TLTEST_VCS_RUN_ARGS=' '.join(job['run_args']), TLTEST_VCS_TIMEOUT=str(job['timeout_seconds']))
+    run_args = list(job['run_args'])
+    if job.get('chisnp'):
+        run_args.append('+chisnp=' + job['chisnp'])
+    env.update(TLTEST_VCS_RUN_ARGS=' '.join(run_args), TLTEST_VCS_TIMEOUT=str(job['timeout_seconds']))
     vdb = coverage_dir / 'vdb' / (job['name'] + '.vdb')
     report = coverage_dir / 'reports' / job['name']
     run_dir = Path(str(run_root) + '_' + job['name'])
@@ -279,9 +309,13 @@ def run_job(spec, base_env, coverage_dir, run_root, output, local):
             raise ValueError('test timed out')
         if result['returncode'] != 0:
             raise ValueError('launcher exited with status {}; see {}'.format(result['returncode'], launch_log))
-        inputs = ('trace', 'ini') if job['mode'] == 'trace' else ('ini',)
+        inputs = ['ini']
+        if job['mode'] == 'trace':
+            inputs.append('trace')
+        if job.get('chisnp'):
+            inputs.append('chisnp')
         if any(sha256(job[key]) != job[key + '_sha256'] for key in inputs):
-            raise ValueError('trace or INI changed during execution')
+            raise ValueError('trace, INI or chisnp schedule changed during execution')
         job.update(check_run(job, run_dir, vdb, report))
         job['build_sha256'] = build_fingerprints(env)
         job['status'] = 'passed'
@@ -305,11 +339,15 @@ def run_suite(suite, output, local=False, parallelism=8):
     for key in ('TLTEST_VCS_TRACE', 'TLTEST_VCS_INI', 'TLTEST_VCS_RUN_ARGS', 'TLTEST_VCS_TIMEOUT'):
         base_env.pop(key, None)
     base_env.update(TLTEST_VCS_COVERAGE_DIR=str(coverage_dir), TLTEST_VCS_RUN_ROOT=str(run_root))
+    active_jobs = suite['jobs'] if is_l2sn_mode(base_env) else [j for j in suite['jobs'] if not j.get('l2sn_only')]
+    skipped_l2sn = len(suite['jobs']) - len(active_jobs)
     summary = dict(suite=suite['name'], status='running', output=str(output), parallelism=parallelism,
-                   jobs=[dict(spec, status='pending', error=None) for spec in suite['jobs']],
+                   jobs=[dict(spec, status='pending', error=None) for spec in active_jobs],
                    coverage=None, preparation=dict(status='running'), merge=dict(status='pending'))
     print('Suite output: ' + str(output), flush=True)
     print('Parallel jobs: {}'.format(parallelism), flush=True)
+    if skipped_l2sn:
+        print('Skipped {} l2sn_only job(s) in openLLC mode'.format(skipped_l2sn), flush=True)
     write_summary(output, summary)
     # Prepare once before any simulation; workers cannot trigger forced rebuilds.
     prepare_log = output / 'launch/prepare.log'
@@ -336,11 +374,11 @@ def run_suite(suite, output, local=False, parallelism=8):
         def submit(index):
             job = summary['jobs'][index]
             job['status'] = 'running'
-            print('[{}/{}] {}: running'.format(index + 1, len(suite['jobs']), job['name']), flush=True)
-            future = pool.submit(run_job, suite['jobs'][index], base_env, coverage_dir, run_root, output, local)
+            print('[{}/{}] {}: running'.format(index + 1, len(active_jobs), job['name']), flush=True)
+            future = pool.submit(run_job, active_jobs[index], base_env, coverage_dir, run_root, output, local)
             pending[future] = index
 
-        while next_index < min(parallelism, len(suite['jobs'])):
+        while next_index < min(parallelism, len(active_jobs)):
             submit(next_index)
             next_index += 1
         write_summary(output, summary)
@@ -365,7 +403,7 @@ def run_suite(suite, output, local=False, parallelism=8):
                         fail_job(job, exc, coverage_dir)
                 summary['jobs'][index] = job
                 print('  {}: {}{}'.format(job['name'], job['status'], ': ' + job['error'] if job['error'] else ''), flush=True)
-                if next_index < len(suite['jobs']):
+                if next_index < len(active_jobs):
                     submit(next_index)
                     next_index += 1
                 write_summary(output, summary)
