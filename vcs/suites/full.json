@@ -289,6 +289,12 @@
       "trace": "traces/coverage/toggle-data-writes.ops"
     },
     {
+      "name": "d4-cbo-clean",
+      "mode": "trace",
+      "ini": "configs/d4-cbo-clean.tltest.ini",
+      "trace": "traces/d4-cbo-clean.ops"
+    },
+    {
       "name": "l2sn-snp-selftest",
       "mode": "trace",
       "ini": "configs/l2sn-snp-selftest.tltest.ini",
