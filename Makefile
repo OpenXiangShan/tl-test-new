@@ -504,6 +504,27 @@ vcs-coverage-suite: export SUITE_JOBS := $(SUITE_JOBS)
 vcs-coverage-suite:
 	python3 ./vcs/scripts/run_coverage_suite.py "$$SUITE" --jobs "$$SUITE_JOBS"
 
+# Prepare L2SN RTL, tl-test DPI, and CHI SN DPI without disturbing openLLC caches.
+# Invoke through run_vcs_remote.sh from a client host.
+vcs-l2sn-setup:
+	cd ./dut/XSCache && mill -i XSCache.testtop.openllc.runMain \
+		xscache.openLLC.TestTopMatrixL2SN --core 1 --bank 1 \
+		--chiseldb 1 --tllog 1 --target-dir build/l2sn \
+		--target systemverilog --split-verilog
+	$(MAKE) tltest-build-dpi-openLLC
+	bash ./vcs/scripts/build_chisn_dpi.sh
+	rm -rf ./build_vcs/l2sn
+
+# Reuse the standard coverage-suite runner with the L2SN DUT/testbench and an
+# isolated simulator cache. Invoke through run_vcs_remote.sh from a client host.
+L2SN_REBUILD ?= 0
+vcs-l2sn-coverage-suite: export TLTEST_VCS_TB := $(CURDIR)/vcs/tb/vcs_tb_l2sn.sv
+vcs-l2sn-coverage-suite: export TLTEST_RTL_DIR := $(CURDIR)/dut/XSCache/build/l2sn
+vcs-l2sn-coverage-suite: export TLTEST_VCS_EXTRA_DPI_LIBS := $(CURDIR)/build_vcs/dpi/libchisn_dpi.so
+vcs-l2sn-coverage-suite: export TLTEST_VCS_BUILD_DIR := $(CURDIR)/build_vcs/l2sn
+vcs-l2sn-coverage-suite: export TLTEST_VCS_REBUILD := $(L2SN_REBUILD)
+vcs-l2sn-coverage-suite: vcs-coverage-suite
+
 vcs-coverage-prepare:
 	bash ./vcs/scripts/run_vcs.sh coverage-prepare
 

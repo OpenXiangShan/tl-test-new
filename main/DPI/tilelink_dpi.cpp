@@ -660,6 +660,33 @@ extern "C" void TileLinkMMIOPullChannelD(
 //
 
 
+// Functional memory access for non-AXI models such as the L2SN subordinate.
+static TLSequencer::MemoryAgent* memory_backend(int portId, uint64_t addr)
+{
+    if (!passive || passive->GetState() == TLSequencer::State::NOT_INITIALIZED)
+        return nullptr;
+    const auto& cfg = passive->GetLocalConfig();
+    if (!cfg.memoryEnable || portId < 0 || uint64_t(portId) >= cfg.memoryPortCount)
+        return nullptr;
+    auto& memory = passive->Memory(portId);
+    return memory.accessible(addr) ? &memory : nullptr;
+}
+
+extern "C" int MemoryReadByte(int portId, uint64_t addr)
+{
+    auto* memory = memory_backend(portId, addr);
+    return memory ? memory->access(addr) : -1;
+}
+
+extern "C" int MemoryWriteByte(int portId, uint64_t addr, uint8_t data)
+{
+    auto* memory = memory_backend(portId, addr);
+    if (!memory)
+        return -1;
+    memory->access(addr) = data;
+    return 0;
+}
+
 /*
 * DPI functions to connect Memory Backend AXI Channel AW
 */

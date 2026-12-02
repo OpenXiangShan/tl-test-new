@@ -2,12 +2,13 @@
 
 ## 目录结构
 
+- `chi_sn/`：CHI Subordinate Node C++ 模型（`ChiSnCore`）及其 DPI 桥接（L2SN 模式使用）。
 - `scripts/`：VCS 本地与远程运行、套件调度、覆盖率 RTL 预处理和报告分析工具。
-- `tb/`：SystemVerilog 仿真顶层。
+- `tb/`：SystemVerilog 仿真顶层（含 openLLC 与 L2SN 顶层）。
 - `config/`：覆盖率采集范围配置。
 - `suites/`：覆盖率测试套件 JSON 清单。
 - `tests/`：套件调度集成测试。
-- `docs/`：[测试套件说明](docs/COVERAGE_SUITES.md)。
+- `docs/`：[测试套件说明](docs/COVERAGE_SUITES.md)、[L2SN 验证参考说明](docs/L2SN.md)。
 
 远程运行见 [README_REMOTE.md](README_REMOTE.md)。
 

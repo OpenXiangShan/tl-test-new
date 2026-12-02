@@ -34,6 +34,8 @@ vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE=vcs/suites/full.json
 vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE_JOBS=4
 ```
 
+L2SN 模式复用同一份 `full.json` 与执行器，只需改用 `vcs-l2sn-coverage-suite`（准备与运行见 [L2SN 验证参考说明](L2SN.md)）。
+
 已初始化 EDA 环境的主机可使用 `--local`，直接调用本机 make。
 
 预检清单、查看每条 trace 的实际背压参数：

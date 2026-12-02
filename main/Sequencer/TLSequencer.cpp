@@ -717,3 +717,8 @@ TLSequencer::MemoryAXIPort& TLSequencer::MemoryAXI(int deviceId) noexcept
 {
     return *(memoryAXI[deviceId]);
 }
+
+TLSequencer::MemoryAgent& TLSequencer::Memory(int deviceId) noexcept
+{
+    return *(memories[deviceId]);
+}

@@ -11,7 +11,7 @@ export VCS_HOME=${VCS_HOME:-/nfs/tools/synopsys/vcs/Q-2020.03-SP2}
 
 mkdir -p "$out_dir"
 g++ -std=c++17 -O2 -fPIC -shared \
-  -I"$root/vcs/chi_sn/include" -I"$VCS_HOME/include" \
+  -I"$root/vcs/chi_sn/include" -I"$root/main/DPI" -I"$VCS_HOME/include" \
   "$root/vcs/chi_sn/chi_sn_core.cpp" \
   "$root/vcs/chi_sn/chi_sn_dpi.cpp" \
   -o "$out_dir/libchisn_dpi.so"

@@ -16,6 +16,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <sstream>
+
+#include "memory_dpi.hpp"
 
 #include "svdpi.h"
 
@@ -57,6 +60,16 @@ class Runner {
  public:
   void initialize() {
     core_ = ChiSnCore(kDefaultResponseLatency);
+    memory_error_.clear();
+    core_.set_memory_backend(
+        [this](uint64_t addr) {
+          const int value = MemoryReadByte(0, addr);
+          if (value < 0) memory_error(addr);
+          return static_cast<uint8_t>(value < 0 ? 0 : value);
+        },
+        [this](uint64_t addr, uint8_t value) {
+          if (MemoryWriteByte(0, addr, value) < 0) memory_error(addr);
+        });
     const char* latency_env = std::getenv("TLTEST_CHISN_LATENCY");
     if (latency_env != nullptr && latency_env[0] != '\0') {
       char* end = nullptr;
@@ -70,9 +83,11 @@ class Runner {
   void drive(svLogic* tx_req_ready, svLogic* tx_rsp_ready,
              svLogic* tx_dat_ready, svLogic* rx_rsp_valid,
              svLogicVecVal* rx_rsp_opcode, svLogicVecVal* rx_rsp_txn,
-             svLogicVecVal* rx_rsp_dbid, svLogic* rx_dat_valid,
+             svLogicVecVal* rx_rsp_dbid, svLogicVecVal* rx_rsp_resp,
+             svLogic* rx_dat_valid,
              svLogicVecVal* rx_dat_opcode, svLogicVecVal* rx_dat_txn,
-             svLogicVecVal* rx_dat_dataid, svLogicVecVal* rx_dat_datasrc,
+             svLogicVecVal* rx_dat_resp, svLogicVecVal* rx_dat_dataid,
+             svLogicVecVal* rx_dat_datasrc,
              svLogicVecVal* rx_dat_data, svLogicVecVal* rx_dat_check) {
     // The SN never backpressures the DUT (same as ChiSnModel).
     put_scalar(tx_req_ready, true);
@@ -87,13 +102,16 @@ class Runner {
       const uint32_t opcode = rsp.opcode;
       const uint32_t txn = rsp.txn_id;
       const uint32_t dbid = rsp.db_id;
+      const uint32_t resp = rsp.resp;
       put_vector(rx_rsp_opcode, 1, &opcode, 1);
       put_vector(rx_rsp_txn, 1, &txn, 1);
       put_vector(rx_rsp_dbid, 1, &dbid, 1);
+      put_vector(rx_rsp_resp, 1, &resp, 1);
     } else {
       put_vector(rx_rsp_opcode, 1, nullptr, 0);
       put_vector(rx_rsp_txn, 1, nullptr, 0);
       put_vector(rx_rsp_dbid, 1, nullptr, 0);
+      put_vector(rx_rsp_resp, 1, nullptr, 0);
     }
 
     const bool dat_valid = core_.dat_out_valid();
@@ -103,11 +121,13 @@ class Runner {
       const ChiDat& dat = core_.dat_out();
       const uint32_t opcode = dat.opcode;
       const uint32_t txn = dat.txn_id;
+      const uint32_t resp = dat.resp;
       // On the wire dataID counts 32B halves (first=0, last=2).
       const uint32_t dataid = dat.data_id * 2;
       const uint32_t datasource = 0;
       put_vector(rx_dat_opcode, 1, &opcode, 1);
       put_vector(rx_dat_txn, 1, &txn, 1);
+      put_vector(rx_dat_resp, 1, &resp, 1);
       put_vector(rx_dat_dataid, 1, &dataid, 1);
       put_vector(rx_dat_datasrc, 1, &datasource, 1);
       // 256-bit port = 8 x 32-bit words, little-endian bytes per word.
@@ -132,6 +152,7 @@ class Runner {
     } else {
       put_vector(rx_dat_opcode, 1, nullptr, 0);
       put_vector(rx_dat_txn, 1, nullptr, 0);
+      put_vector(rx_dat_resp, 1, nullptr, 0);
       put_vector(rx_dat_dataid, 1, nullptr, 0);
       put_vector(rx_dat_datasrc, 1, nullptr, 0);
       put_vector(rx_dat_data, 8, nullptr, 0);
@@ -188,10 +209,19 @@ class Runner {
     core_.tick();
   }
 
-  bool has_error() const { return !core_.error().empty(); }
-  const std::string& message() const { return core_.error(); }
+  bool has_error() const { return !memory_error_.empty() || !core_.error().empty(); }
+  const std::string& message() const {
+    return memory_error_.empty() ? core_.error() : memory_error_;
+  }
 
  private:
+  void memory_error(uint64_t addr) {
+    if (!memory_error_.empty()) return;
+    std::ostringstream out;
+    out << "CHI SN: MemoryAgent port 0 unavailable at address 0x" << std::hex << addr;
+    memory_error_ = out.str();
+  }
+  std::string memory_error_;
   ChiSnCore core_{kDefaultResponseLatency};
   bool rsp_out_driven_ = false;
   bool dat_out_driven_ = false;
@@ -207,13 +237,16 @@ extern "C" void ChiSnDrive(
     svLogic* tx_req_ready, svLogic* tx_rsp_ready, svLogic* tx_dat_ready,
     svLogic* rx_rsp_valid, svLogicVecVal* rx_rsp_opcode,
     svLogicVecVal* rx_rsp_txn, svLogicVecVal* rx_rsp_dbid,
+    svLogicVecVal* rx_rsp_resp,
     svLogic* rx_dat_valid, svLogicVecVal* rx_dat_opcode,
-    svLogicVecVal* rx_dat_txn, svLogicVecVal* rx_dat_dataid,
+    svLogicVecVal* rx_dat_txn, svLogicVecVal* rx_dat_resp,
+    svLogicVecVal* rx_dat_dataid,
     svLogicVecVal* rx_dat_datasrc, svLogicVecVal* rx_dat_data,
     svLogicVecVal* rx_dat_check) {
   runner.drive(tx_req_ready, tx_rsp_ready, tx_dat_ready, rx_rsp_valid,
-               rx_rsp_opcode, rx_rsp_txn, rx_rsp_dbid, rx_dat_valid,
-               rx_dat_opcode, rx_dat_txn, rx_dat_dataid, rx_dat_datasrc,
+               rx_rsp_opcode, rx_rsp_txn, rx_rsp_dbid, rx_rsp_resp,
+               rx_dat_valid, rx_dat_opcode, rx_dat_txn, rx_dat_resp,
+               rx_dat_dataid, rx_dat_datasrc,
                rx_dat_data, rx_dat_check);
 }
 
