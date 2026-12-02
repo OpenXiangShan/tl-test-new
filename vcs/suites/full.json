@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "full",
-  "description": "L2 coverage regression: 51 distinct trace/configuration jobs and 4 bounded fuzz jobs. Two legacy toggle scenarios use documented restored inputs.",
+  "description": "L2 coverage regression",
   "defaults": {
     "timeout_seconds": 600,
     "run_args": [
@@ -407,6 +407,100 @@
       "trace": "traces/d6-snp-l1-probe.ops",
       "chisnp": "traces/d6-snp-l1-probe-burst.snp",
       "l2sn_only": true
+    },
+    {
+      "name": "d4-promote-burst-sn-response-variants",
+      "trace": "traces/d4-promote-burst.ops",
+      "ini": "configs/d4-promote-burst.tltest.ini",
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 1
+        },
+        "unique_clean_reads": {
+          "at_least": 1
+        }
+      }
+    },
+    {
+      "name": "d4-snp-dirty-mix-sn-response-variants",
+      "trace": "traces/d4-snp-dirty-mix.ops",
+      "ini": "configs/d4-snp-dirty-mix.tltest.ini",
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 1
+        },
+        "unique_clean_reads": {
+          "at_least": 1
+        },
+        "evict_comp_only": {
+          "at_least": 1
+        }
+      }
+    },
+    {
+      "name": "d4-snp-state-matrix-sn-response-variants",
+      "trace": "traces/d4-snp-state-matrix.ops",
+      "ini": "configs/d4-snp-state-matrix.tltest.ini",
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 1
+        },
+        "unique_clean_reads": {
+          "at_least": 1
+        },
+        "evict_comp_only": {
+          "at_least": 1
+        }
+      }
+    },
+    {
+      "name": "d4-wb-4state-sn-response-variants",
+      "trace": "traces/d4-wb-4state.ops",
+      "ini": "configs/d4-wb-4state.tltest.ini",
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 1
+        },
+        "unique_clean_reads": {
+          "at_least": 1
+        },
+        "evict_comp_only": {
+          "at_least": 1
+        }
+      }
+    },
+    {
+      "name": "d4-wb-4state-sn-split-sc",
+      "trace": "traces/d4-wb-4state.ops",
+      "ini": "configs/d4-wb-4state.tltest.ini",
+      "chisn": {
+        "split_read": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 1
+        }
+      }
     }
   ]
 }

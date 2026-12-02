@@ -74,6 +74,9 @@ class Runner {
     core_.set_invalidate_callback(
         [](uint64_t addr) { MemoryInvalidateLine(addr); });
     snoop_schedule_.clear();
+    core_.set_split_read_response(read_bool_env("TLTEST_CHISN_SPLIT_READ"));
+    core_.set_clean_read_unique(read_bool_env("TLTEST_CHISN_CLEAN_READ_UC"));
+    core_.set_evict_comp_only(read_bool_env("TLTEST_CHISN_EVICT_COMP_ONLY"));
     const char* latency_env = std::getenv("TLTEST_CHISN_LATENCY");
     if (latency_env != nullptr && latency_env[0] != '\0') {
       char* end = nullptr;
@@ -97,7 +100,13 @@ class Runner {
     snoop_schedule_.push_back(snoop);
   }
 
-  std::string snoop_summary() const { return core_.snoop_summary(); }
+  std::string snoop_summary() const {
+    std::ostringstream out;
+    out << core_.snoop_summary() << "; split_reads=" << core_.split_reads()
+        << " unique_clean_reads=" << core_.unique_clean_reads()
+        << " evict_comp_only=" << core_.evict_comp_only();
+    return out.str();
+  }
 
   std::string dump_mem(uint64_t addr, int len) const {
     std::string out;
@@ -297,6 +306,14 @@ class Runner {
   }
 
  private:
+  bool read_bool_env(const char* name) {
+    const char* value = std::getenv(name);
+    if (!value || !*value || std::string(value) == "0") return false;
+    if (std::string(value) == "1") return true;
+    if (memory_error_.empty()) memory_error_ = std::string(name) + " must be 0 or 1";
+    return false;
+  }
+
   void memory_error(uint64_t addr) {
     if (!memory_error_.empty()) return;
     std::ostringstream out;

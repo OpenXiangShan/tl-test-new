@@ -208,12 +208,14 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
       return;
     }
   }
-  if (is_grant_opcode(req.opcode)) {
+  const bool evict_only = evict_comp_only_ && req.opcode == kChiWriteEvictOrEvict;
+  if (is_grant_opcode(req.opcode) || evict_only) {
     PendingGrant grant;
     grant.txn_id = req.txn_id;
     grant.addr = req.addr;
     grant.resp = req.opcode == kChiMakeUnique ? kChiRespUC : kChiRespI;
-    grant.compack_expected = req.opcode == kChiMakeUnique;
+    grant.compack_expected = req.opcode == kChiMakeUnique || evict_only;
+    if (evict_only) ++evict_comp_only_count_;
     grant.ready_cycle = cycle_ + response_latency_;
     grant.fired_cycle = cycle_;
     grants_.push_back(grant);
@@ -230,6 +232,15 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     job.addr = req.addr;
     job.no_snoop = req.opcode == kChiReadNoSnp;
     job.resp = read_resp(req.opcode);
+    // These clean cacheable reads permit a unique-clean response. Do not
+    // change ReadOnce, ReadNoSnp or the already-unique ReadUnique.
+    if (clean_read_unique_ && (req.opcode == kChiReadShared ||
+        req.opcode == kChiReadClean || req.opcode == kChiReadNotSharedDirty)) {
+      job.resp = kChiRespUC;
+      ++unique_clean_reads_;
+    }
+    job.split = split_read_response_ && !job.no_snoop;
+    if (job.split) ++split_reads_;
     job.bytes = bytes;
     job.receipt_sent = !job.no_snoop;
     job.receipt_delivered = !job.no_snoop;
@@ -547,6 +558,16 @@ void ChiSnCore::on_rsp_fire(const ChiRsp& rsp) {
 void ChiSnCore::rsp_out_consume() {
   if (rsp_out_.valid) {
     ++rsp_consumed_count_;
+    if (rsp_out_.bits.opcode == kChiRespSepData) {
+      for (auto& read : reads_) {
+        if (read.txn_id == rsp_out_.bits.txn_id) read.response_delivered = true;
+      }
+    }
+    if (rsp_out_.bits.opcode == kChiComp && !grants_.empty() &&
+        grants_.front().txn_id == rsp_out_.bits.txn_id) {
+      if (grants_.front().compack_expected) ++delivered_lines_;
+      grants_.pop_front();
+    }
     if (rsp_out_.bits.opcode == kChiReadReceipt) {
       for (auto& read : reads_) {
         if (read.txn_id == rsp_out_.bits.txn_id) read.receipt_delivered = true;
@@ -570,7 +591,19 @@ void ChiSnCore::rsp_out_consume() {
 }
 
 void ChiSnCore::dat_out_consume() {
-  if (dat_out_.valid) ++dat_consumed_count_;
+  if (dat_out_.valid) {
+    ++dat_consumed_count_;
+    // Keep the request live through the final handshake, including stalls.
+    PendingRead& job = reads_.front();
+    if (--job.beats_left == 0) {
+      if (!job.no_snoop) {
+        compack_pending_.push_back(job.txn_id);
+        if (compack_pending_.size() > kCompackTrackLimit) compack_pending_.pop_front();
+        ++delivered_lines_;
+      }
+      reads_.pop_front();
+    }
+  }
   dat_out_.valid = false;
 }
 
@@ -652,6 +685,18 @@ void ChiSnCore::present_next_flits() {
         break;
       }
     }
+    if (!rsp_out_.valid) {
+      for (auto& read : reads_) {
+        if (!read.split || read.response_sent || read.ready_cycle > cycle_) continue;
+        ChiRsp rsp;
+        rsp.opcode = kChiRespSepData;
+        rsp.txn_id = read.txn_id;
+        rsp.resp = read.resp;
+        rsp_out_ = {true, rsp};
+        read.response_sent = true;
+        break;
+      }
+    }
     if (!rsp_out_.valid && !grants_.empty() &&
         grants_.front().ready_cycle <= cycle_) {
       ChiRsp rsp;
@@ -659,14 +704,13 @@ void ChiSnCore::present_next_flits() {
       rsp.opcode = kChiComp;
       rsp.resp = grants_.front().resp;
       rsp_out_ = {true, rsp};
-      if (grants_.front().compack_expected) ++delivered_lines_;
-      grants_.pop_front();
     }
   }
 
   if (!dat_out_.valid && !reads_.empty()) {
     PendingRead& job = reads_.front();
-    if (job.ready_cycle <= cycle_ && job.receipt_delivered) {
+    if (job.ready_cycle <= cycle_ && job.receipt_delivered &&
+        (!job.split || job.response_delivered)) {
       const uint32_t beat_index = job.total_beats - job.beats_left;
       bool raw_blocked = false;
       if (beat_index == 0) {
@@ -687,7 +731,7 @@ void ChiSnCore::present_next_flits() {
       }
       if (!raw_blocked) {
         ChiDat dat;
-        dat.opcode = kChiCompData;
+        dat.opcode = job.split ? kChiDataSepResp : kChiCompData;
         dat.txn_id = job.txn_id;
         dat.resp = job.resp;
         dat.data_id = (job.addr % kChiLineBytes) / kChiDataBytes + beat_index;
@@ -695,17 +739,6 @@ void ChiSnCore::present_next_flits() {
         std::copy(job.line.begin() + offset,
                   job.line.begin() + offset + kChiDataBytes, dat.data.begin());
         dat_out_ = {true, dat};
-        if (--job.beats_left == 0) {
-          // MMIO ReadNoSnp (as issued by MMIOBridge) does not request CompAck.
-          if (!job.no_snoop) {
-            compack_pending_.push_back(job.txn_id);
-            if (compack_pending_.size() > kCompackTrackLimit) {
-              compack_pending_.pop_front();
-            }
-            ++delivered_lines_;
-          }
-          reads_.pop_front();
-        }
       }
     }
   }

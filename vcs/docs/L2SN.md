@@ -66,3 +66,23 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite L2SN_REBUILD=1 SUITE_JOBS=
 - **不走 AXI 通道**：INI 中的 AXI 读写延迟不控制 SN 响应时序；如需调整 SN 响应延迟，可通过环境变量 `TLTEST_CHISN_LATENCY` 设置。
 - **固定拓扑**：[vcs_tb_l2sn.sv](../tb/vcs_tb_l2sn.sv) 固定对接单核、单 bank 的 `TestTopMatrixL2SN`，Matrix prefetch 默认关闭。
 - **Trace 统计说明**：现有 Trace summary 的 `R/W/E` 计数不含 MMIO 请求，纯 MMIO 用例显示 `0/0/0` 属正常现象，其正确性由 `MMIOAgent` 与 fence drain 校验保证。
+
+## SN 可选协议响应模式
+
+SN DPI 支持以下环境变量（仅接受 `0`/`1`，默认 `0`；非法值使仿真失败）：
+
+| 变量 | 行为 |
+| --- | --- |
+| `TLTEST_CHISN_SPLIT_READ=1` | cacheable read 返回 `RespSepData`，RSP 握手后再发两拍 `DataSepResp`。ReadNoSnp/MMIO 仍使用 ReadReceipt + CompData。 |
+| `TLTEST_CHISN_CLEAN_READ_UC=1` | ReadShared、ReadClean、ReadNotSharedDirty 返回 UC；ReadUnique 保持 UC，ReadOnce 保持 SC，ReadNoSnp 保持 I。 |
+| `TLTEST_CHISN_EVICT_COMP_ONLY=1` | WriteEvictOrEvict 返回 Comp，省略 DBID 和 CopyBackWrData，接收 CompAck；其他 writeback 保持原行为。该请求的 clean 副本可直接丢弃，SN 内存不更新。 |
+
+套件使用 `chisn` 选择响应模式，用 `chisn_expect` 声明预期命中次数。例如开启分离读并要求至少发生一次：
+
+```json
+"chisn": {"split_read": true},
+"chisn_expect": {"split_reads": {"at_least": 1}}
+```
+
+`at_least` 表示“至少”；实际计数不足或缺失则该 case 失败。支持的计数器为
+`split_reads`、`unique_clean_reads`、`evict_comp_only`，观测值保存在 job 的 `chisn_counts` 中。

@@ -222,6 +222,48 @@ class CoverageSuiteTests(unittest.TestCase):
         self.assertEqual(4, summary["jobs"][0]["coverage"]["Cond"]["covered"])
         self.assertEqual(8, summary["coverage"]["Cond"]["covered"])
 
+    def test_chisn_modes_are_isolated_and_merged_in_normal_suite(self):
+        result = self.run_suite([
+            self.job('baseline'),
+            self.job('split', chisn={'split_read': True}),
+            self.job('uc', chisn={'clean_read_uc': True, 'evict_comp_only': True}),
+        ], env={'TLTEST_VCS_TB': '/test/vcs_tb_l2sn.sv',
+                'TLTEST_CHISN_SPLIT_READ': '1', 'TLTEST_CHISN_CLEAN_READ_UC': '1'}, jobs_limit=3)
+        self.assertEqual(0, result.returncode, result.stdout)
+        launches = [c for c in self.calls() if c['args'][0] == 'vcs-coverage-case']
+        modes = {}
+        for call in launches:
+            name = next(a.split('=', 1)[1] for a in call['args'] if a.startswith('NAME='))
+            modes[name] = [call['env'][key] for key in (
+                'TLTEST_CHISN_SPLIT_READ', 'TLTEST_CHISN_CLEAN_READ_UC', 'TLTEST_CHISN_EVICT_COMP_ONLY')]
+        self.assertEqual({'baseline': ['0', '0', '0'], 'split': ['1', '0', '0'],
+                          'uc': ['0', '1', '1']}, modes)
+        self.assertEqual(['baseline', 'split', 'uc'],
+                         json.loads((self.root / 'merged-names.json').read_text()))
+        self.assertTrue(self.result_json()['jobs'][1]['chisn']['split_read'])
+
+    def test_chisn_jobs_are_skipped_for_openllc(self):
+        result = self.run_suite([self.job('baseline'), self.job('split', chisn={'split_read': True})],
+                                env={'TLTEST_VCS_TB': '/test/vcs_tb.sv'})
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertEqual(['baseline'], json.loads((self.root / 'merged-names.json').read_text()))
+
+    def test_chisn_expectations_validate_before_launch(self):
+        result = self.run_suite([self.job('valid', chisn_expect={'split_reads': {'at_least': 1}})],
+                                dry_run=True)
+        self.assertEqual(0, result.returncode, result.stdout)
+        for rule in (1, {}, {'at_least': True}, {'at_least': 0}, {'minimum': 1}):
+            with self.subTest(rule=rule):
+                result = self.run_suite([self.job('bad', chisn_expect={'split_reads': rule})],
+                                        dry_run=True)
+                self.assertNotEqual(0, result.returncode, result.stdout)
+                self.assert_no_launch()
+
+    def test_chisn_modes_reject_nonboolean_before_launch(self):
+        result = self.run_suite([self.job('bad', chisn={'split_read': '1'})])
+        self.assertNotEqual(0, result.returncode)
+        self.assert_no_launch()
+
     def test_fuzz_without_trace_summary_can_merge_with_trace_job(self):
         self.make_ini("random", trace_enabled=False)
         result = self.run_suite([
@@ -569,6 +611,30 @@ while True:
         result = self.run_suite([self.job("counts", "counts")])
         self.assertNotEqual(0, result.returncode, result.stdout)
         self.assertFalse((self.root / "merged-names.json").exists())
+
+
+class ChiSnCountsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("coverage_suite_counts", RUNNER)
+        cls.suite = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.suite)
+
+    def test_observed_counts(self):
+        counts = self.suite.check_chisn_counts(
+            '[ChiSnSnp-FINAL] snoops issued=0; split_reads=12 unique_clean_reads=7 evict_comp_only=3',
+            {'split_reads': {'at_least': 10}, 'evict_comp_only': {'at_least': 1}})
+        self.assertEqual(counts['split_reads'], 12)
+
+    def test_missing_zero_and_insufficient_counts_fail(self):
+        for text in ('', '[ChiSnSnp-FINAL] snoops issued=0',
+                     '[ChiSnSnp-FINAL] split_reads=0', '[ChiSnSnp-FINAL] split_reads=1'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                self.suite.check_chisn_counts(text, {'split_reads': {'at_least': 2}})
+
+    def test_only_final_counts_count(self):
+        with self.assertRaises(ValueError):
+            self.suite.check_chisn_counts('split_reads=10\n[ChiSnSnp-FINAL] split_reads=0', {'split_reads': {'at_least': 1}})
 
 
 if __name__ == "__main__":

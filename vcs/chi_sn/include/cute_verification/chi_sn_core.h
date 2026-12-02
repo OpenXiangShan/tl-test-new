@@ -48,6 +48,7 @@ enum ChiRspOpcode : uint32_t {
   kChiDbidResp = 0x6,
   kChiReadReceipt = 0x8,
   kChiSnpRespFwded = 0x9,
+  kChiRespSepData = 0xB,
 };
 
 enum ChiDatOpcode : uint32_t {
@@ -55,6 +56,7 @@ enum ChiDatOpcode : uint32_t {
   kChiCompData = 0x4,
   kChiSnpRespDataPtl = 0x5,
   kChiSnpRespDataFwded = 0x6,
+  kChiDataSepResp = 0xB,
 };
 
 // RXSNP opcodes the SN model may inject (values mirror Opcode.scala). Only
@@ -181,6 +183,15 @@ class ChiSnCore {
   // followed by Comp after the data beats.
   void set_compdbid_merged(bool merged) { compdbid_merged_ = merged; }
 
+  // Optional response variants, sampled when a request is accepted.
+  // Split responses apply only to cacheable reads; MMIO keeps CompData.
+  void set_split_read_response(bool enabled) { split_read_response_ = enabled; }
+  void set_clean_read_unique(bool enabled) { clean_read_unique_ = enabled; }
+  void set_evict_comp_only(bool enabled) { evict_comp_only_ = enabled; }
+  uint64_t split_reads() const { return split_reads_; }
+  uint64_t unique_clean_reads() const { return unique_clean_reads_; }
+  uint64_t evict_comp_only() const { return evict_comp_only_count_; }
+
   // Protocol violations observed by the model itself.
   const std::string& error() const { return error_; }
 
@@ -247,10 +258,13 @@ class ChiSnCore {
     bool receipt_sent = true;   // ReadNoSnp also needs a ReadReceipt
     bool receipt_delivered = true;
     bool no_snoop = false;
+    bool split = false;
+    bool response_sent = false;
+    bool response_delivered = false;
     uint32_t resp = kChiRespI;
     uint32_t bytes = 0;
     uint32_t total_beats = 0;     // beats in the response
-    uint32_t beats_left = 0;      // remaining CompData beats to emit
+    uint32_t beats_left = 0;      // remaining DAT beat handshakes
     std::array<uint8_t, kChiLineBytes> line{};
     uint64_t ready_cycle = 0;
     uint64_t fired_cycle = 0;     // REQ handshake cycle, for age reporting
@@ -345,6 +359,12 @@ class ChiSnCore {
   uint64_t cycle_ = 0;
   uint64_t response_latency_ = 4;
   bool compdbid_merged_ = false;
+  bool split_read_response_ = false;
+  bool clean_read_unique_ = false;
+  bool evict_comp_only_ = false;
+  uint64_t split_reads_ = 0;
+  uint64_t unique_clean_reads_ = 0;
+  uint64_t evict_comp_only_count_ = 0;
 
   uint64_t compack_count_ = 0;
   uint64_t accepted_reads_ = 0;

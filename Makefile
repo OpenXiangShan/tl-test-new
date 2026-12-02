@@ -523,7 +523,9 @@ vcs-l2sn-coverage-suite: export TLTEST_RTL_DIR := $(CURDIR)/dut/XSCache/build/l2
 vcs-l2sn-coverage-suite: export TLTEST_VCS_EXTRA_DPI_LIBS := $(CURDIR)/build_vcs/dpi/libchisn_dpi.so
 vcs-l2sn-coverage-suite: export TLTEST_VCS_BUILD_DIR := $(CURDIR)/build_vcs/l2sn
 vcs-l2sn-coverage-suite: export TLTEST_VCS_REBUILD := $(L2SN_REBUILD)
-vcs-l2sn-coverage-suite: vcs-coverage-suite
+vcs-l2sn-coverage-suite:
+	bash ./vcs/scripts/build_chisn_dpi.sh
+	$(MAKE) vcs-coverage-suite
 
 vcs-coverage-prepare:
 	bash ./vcs/scripts/run_vcs.sh coverage-prepare

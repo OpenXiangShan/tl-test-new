@@ -21,6 +21,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*\Z')
 FAILURE = re.compile(r'Fatal:|Assertion failed|assertion failure|Data mismatch|tl-test-new-FATAL|\bFAILED\b', re.I)
 METRICS = ('Line', 'Cond', 'Toggle')
+CHISN_MODES = {
+    'split_read': 'TLTEST_CHISN_SPLIT_READ',
+    'clean_read_uc': 'TLTEST_CHISN_CLEAN_READ_UC',
+    'evict_comp_only': 'TLTEST_CHISN_EVICT_COMP_ONLY',
+}
 TERMINATE_GRACE_SECONDS = 10
 
 
@@ -65,8 +70,8 @@ def load_suite(path, root=None):
         raise ValueError('suite jobs must be a nonempty list')
     names, jobs = set(), []
     for entry in data['jobs']:
-        if not isinstance(entry, dict) or set(entry) - {'name', 'mode', 'trace', 'ini', 'chisnp', 'l2sn_only', 'timeout_seconds', 'run_args'}:
-            raise ValueError('each job supports name, mode, trace, ini, chisnp, l2sn_only, timeout_seconds and run_args')
+        if not isinstance(entry, dict) or set(entry) - {'name', 'mode', 'trace', 'ini', 'chisnp', 'l2sn_only', 'chisn', 'chisn_expect', 'timeout_seconds', 'run_args'}:
+            raise ValueError('each job supports name, mode, trace, ini, chisnp, l2sn_only, chisn, chisn_expect, timeout_seconds and run_args')
         name = entry.get('name')
         if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or name in names:
             raise ValueError('job names must be unique safe identifiers: ' + str(name))
@@ -98,6 +103,24 @@ def load_suite(path, root=None):
                 raise ValueError(name + ': l2sn_only must be a boolean')
             job['l2sn_only'] = entry['l2sn_only']
         elif 'chisnp' in entry:
+            job['l2sn_only'] = True
+        if 'chisn' in entry:
+            modes = entry['chisn']
+            if (not isinstance(modes, dict) or set(modes) - set(CHISN_MODES) or
+                    any(type(value) is not bool for value in modes.values())):
+                raise ValueError(name + ': chisn requires supported boolean response modes')
+            job['chisn'] = modes
+            job['l2sn_only'] = True
+        if 'chisn_expect' in entry:
+            expectations = entry['chisn_expect']
+            allowed = {'split_reads', 'unique_clean_reads', 'evict_comp_only'}
+            if (not isinstance(expectations, dict) or not expectations or
+                    set(expectations) - allowed or any(
+                        not isinstance(rule, dict) or set(rule) != {'at_least'} or
+                        type(rule['at_least']) is not int or rule['at_least'] <= 0
+                        for rule in expectations.values())):
+                raise ValueError(name + ': chisn_expect requires protocol counters with {"at_least": positive integer}')
+            job['chisn_expect'] = expectations
             job['l2sn_only'] = True
         job['timeout_seconds'] = entry.get('timeout_seconds', defaults.get('timeout_seconds', 300))
         if type(job['timeout_seconds']) is not int or job['timeout_seconds'] <= 0:
@@ -296,10 +319,30 @@ def is_l2sn_mode(env):
     return Path(env.get('TLTEST_VCS_TB', '')).name == 'vcs_tb_l2sn.sv'
 
 
+def check_chisn_counts(log, expectations):
+    final = [line for line in log.splitlines() if '[ChiSnSnp-FINAL]' in line]
+    if not final:
+        raise ValueError('missing CHI SN final counters')
+    counts = {key: int(value) for key, value in
+              re.findall(r'\b(split_reads|unique_clean_reads|evict_comp_only)=(\d+)\b', final[-1])}
+    for key, rule in expectations.items():
+        minimum = rule['at_least']
+        if counts.get(key, 0) < minimum:
+            raise ValueError('CHI SN {}={} below required {}'.format(key, counts.get(key, 0), minimum))
+    return counts
+
+
 def run_job(spec, base_env, coverage_dir, run_root, output, local):
     """Workers own only their job files; the coordinator owns all suite summaries."""
     job = dict(spec, status='running', error=None)
     env = base_env.copy()
+    # Each L2SN job owns its modes. Ambient flags cannot silently replace
+    # the baseline scenarios or leak between parallel coverage jobs.
+    if is_l2sn_mode(env):
+        modes = {key: job.get('chisn', {}).get(key, False) for key in CHISN_MODES}
+        job['chisn'] = modes
+        env.update({variable: '1' if modes[key] else '0'
+                    for key, variable in CHISN_MODES.items()})
     run_args = list(job['run_args'])
     if job.get('chisnp'):
         run_args.append('+chisnp=' + job['chisnp'])
@@ -332,6 +375,9 @@ def run_job(spec, base_env, coverage_dir, run_root, output, local):
         if any(sha256(job[key]) != job[key + '_sha256'] for key in inputs):
             raise ValueError('trace, INI or chisnp schedule changed during execution')
         job.update(check_run(job, run_dir, vdb, report))
+        if job.get('chisn_expect'):
+            job['chisn_counts'] = check_chisn_counts(
+                launch_log.read_text(errors='replace'), job['chisn_expect'])
         job['build_sha256'] = build_fingerprints(env)
         job['status'] = 'passed'
     except (ValueError, OSError, configparser.Error, ET.ParseError) as exc:
