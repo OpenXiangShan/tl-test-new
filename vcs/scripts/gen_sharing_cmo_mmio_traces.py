@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Generate the d5-* directed traces (gap-analysis batch from
-docs/l2-coverage-map.md section 4.1).
+"""Generate cross-agent sharing, cache-maintenance and MMIO traces.
 
-d5-share-matrix (theme 1, cross-agent sharing): every d4 trace groups
+cross-agent-sharing-matrix (theme 1, cross-agent sharing): the cache transaction traces group
 addresses per agent, so the L2 never probes between its clients. This
 trace builds a state on l1d (agent 0), then lets the matrix client
 (agent 1) read/write the same lines, driving SourceB probe params
 (Consts.scala isToB/isParamFromT), the SourceB probe-queue entries
 beyond index 0, SinkC task/data buffers and Directory state churn.
 
-d5-cmo-matrix (theme 5, CBO formal matrix): CL hint over a state
+cmo-cache-state-matrix (theme 5, CBO formal matrix): CL hint over a state
 lattice {L2-dirty, L2-clean, client-dirty, client-clean, miss, shared}
 with readback; each hint is closed by the CBOAck backpressure (a
 following access on the same line waits out the in-flight CMO).
@@ -145,8 +144,8 @@ def trace_share_matrix():
         ("g11 p5: matrix re-reads (line back to L2, writeback happened)",
          [("MR", a, 1) for a in g[10]]),
     ]
-    emit("d5-share-matrix",
-         "d5 cross-agent share matrix: l1d state x matrix read/write, "
+    emit("cross-agent-sharing-matrix",
+         "cross-agent share matrix: l1d state x matrix read/write, "
          "10 groups x 4 lines (F-share: SourceB/SinkC/Directory/Consts).",
          phases)
 
@@ -199,15 +198,15 @@ def trace_cmo_matrix(emit_fliv=False):
     """CL over the 6-state lattice (12 cells with the miss/shared splits).
     FL/IV lattices are only written with --emit-fliv (upstream CBO
     meta-pollution bug unresolved; running them risks dir corruption)."""
-    emit("d5-cmo-matrix",
-         "d5 CBO clean-hint matrix: CL x {L2-dirty, L2-clean, client-dirty,"
+    emit("cmo-cache-state-matrix",
+         "CBO clean-hint matrix: CL x {L2-dirty, L2-clean, client-dirty,"
          " client-clean, miss, shared}, 4 lines each, readback closes on"
          " CBOAck (F28/F29).",
          cmo_phases("CL", "CL"))
     if emit_fliv:
         for op in ("FL", "IV"):
-            emit(f"d5-cmo-matrix-{op.lower()}",
-                 f"d5 CBO {op} matrix: same 6-state lattice. Run only after"
+            emit(f"cmo-cache-state-matrix-{op.lower()}",
+                 f"CBO {op} matrix: same 6-state lattice. Run only after"
                  " the upstream CBO meta-pollution bug is cleared.",
                  cmo_phases(op, op))
 
@@ -245,8 +244,8 @@ def trace_mmio_matrix():
         ("m7: 16 MP then 16 MG on the same lines",
          [("MP", a, 0) for a in wr2] + [("MG", a, 0) for a in wr2]),
     ]
-    emit("d5-mmio-matrix",
-         "d5 MMIO matrix: depth-16 bursts, same-addr read pairs, MG/MP "
+    emit("mmio-transaction-matrix",
+         "MMIO matrix: depth-16 bursts, same-addr read pairs, MG/MP "
          "interleave, write-then-read (theme 2: MMIOBridge entries/receipt).",
          phases)
 

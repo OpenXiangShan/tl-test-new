@@ -1,4 +1,4 @@
-# d5 CBO clean-hint matrix: CL x {L2-dirty, L2-clean, client-dirty, client-clean, miss, shared}, 4 lines each, readback closes on CBOAck (F28/F29).
+# CBO clean-hint matrix: CL x {L2-dirty, L2-clean, client-dirty, client-clean, miss, shared}, 4 lines each, readback closes on CBOAck (F28/F29).
 # CL c1 p1: matrix full write -> L2 dirty, no client
 MW 0x000000140000 1
 MW 0x000000140040 1

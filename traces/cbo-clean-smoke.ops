@@ -1,4 +1,4 @@
-# d4-cbo-clean: F28 CBOClean (CL) smoke through the new TraceOp mapping.
+# cbo-clean-smoke: F28 CBOClean (CL) smoke through the new TraceOp mapping.
 # Three block states x 4 lines each, every group on its own L2 set
 # (stride 0x8000 = 512 sets x 64B):
 #   dirty  0x640+n*0x8000   CR then ST -> l1d holds T dirty

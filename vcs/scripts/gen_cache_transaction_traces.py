@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the d4-* directed traces (first no-blocker batch from
-docs/l2-coverage-map.md section 5).
+"""Generate cache acquire, miss overlap, writeback and snoop state traces.
 
 Geometry (TestTopMatrix): L2 512 sets x 8 ways, 64B block.
   - L2 set index = addr[14:6];  lines of one set = base + n*0x8000 (n<8)
@@ -63,7 +62,7 @@ def trace_promote_burst():
         ("phase 4: readback on T then release",
          [("CR", a, 0) for a in lines] + [("EV", a, 0) for a in lines]),
     ]
-    emit("d4-promote-burst",
+    emit("acquire-upgrade-burst",
          "F02 promote on hit: S then T on the same lines, mixed hits, release.",
          phases)
 
@@ -88,7 +87,7 @@ def trace_put_miss_burst():
         ("phase 4: read every line back through the matrix port",
          [("MR", a, 1) for a in burst16 + burst32 + trickle]),
     ]
-    emit("d4-put-miss-burst",
+    emit("put-miss-burst",
          "F05/F07 cold PutFullData miss bursts (putBuf depth + occupancy) with MR readback.",
          phases)
 
@@ -111,7 +110,7 @@ def trace_merge_window():
         ("phase 5: cleanup releases",
          [("EV", a[0], 0), ("EV", a[1], 0), ("EV", a[2], 0), ("EV", a[3], 0)]),
     ]
-    emit("d4-merge-window",
+    emit("same-address-miss-overlap",
          "F06 mergeA: same-address requests under one miss window, with controls.",
          phases)
 
@@ -139,7 +138,7 @@ def trace_wb_4state():
             (f"set 0x{s:x}: readback original 8 then the evictors",
              [("MR", a, 1) for a in dirty + clean + evict]),
         ]
-    emit("d4-wb-4state",
+    emit("writeback-victim-state-matrix",
          "F12 writeback four states: dirty/clean x touched/untouched victims, dirty eviction, readback.",
          phases)
 
@@ -171,7 +170,7 @@ def trace_snp_state_matrix():
              + [("MW", a, 1) for a in set_lines(0x7 * 0x40, range(8))]
              + ([("CR", a, 0) for a in uc] + [("EV", a, 0) for a in uc] if r % 2 == 0 else [])
              + [("LD", set_lines(b * 0x40, [16 + r])[0], 0) for _, b, _ in groups]))
-    emit("d4-snp-state-matrix",
+    emit("snoop-holder-state-matrix",
          "F19 snoop respCacheState corners: SC/UD/UC holders, one forced L3 eviction per round.",
          phases)
 
@@ -230,7 +229,7 @@ def trace_snp_dirty_mix():
         fresh = [("LD" if r % 2 == 0 else "MW", set_lines(s * 0x40, [16 + r])[0],
                   0 if r % 2 == 0 else 1) for _, s, _ in groups]
         phases.append((f"round {r}: refresh targets, then one fresh line per set", refresh + fresh))
-    emit("d4-snp-dirty-mix",
+    emit("snoop-dirty-holder-mix",
          "F20 dirty x snoop-type mix: four holder flavors, mixed filler, nested-release overlap.",
          phases)
 
@@ -252,7 +251,7 @@ def trace_get_trunk_probe():
          [("LD", a, 0) for a in lines[0:8]] +
          [("MW", a, 1) for a in lines[16:24]]),
     ]
-    emit("d4-get-trunk-probe",
+    emit("get-trunk-probe",
          "F03 Get/PutFull hitting TRUNK with client: need_probe -> SourceB probes l1d.",
          phases)
 

@@ -1,4 +1,4 @@
-# d5 cross-agent share matrix: l1d state x matrix read/write, 10 groups x 4 lines (F-share: SourceB/SinkC/Directory/Consts).
+# cross-agent share matrix: l1d state x matrix read/write, 10 groups x 4 lines (F-share: SourceB/SinkC/Directory/Consts).
 # g1 p1: l1d takes dirty T (CR then ST)
 CR 0x000000100000 0
 CR 0x000000100040 0

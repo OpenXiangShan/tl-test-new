@@ -11,52 +11,52 @@
   },
   "jobs": [
     {
-      "name": "d4-merge-window",
+      "name": "same-address-miss-overlap",
       "mode": "trace",
-      "trace": "traces/d4-merge-window.ops",
-      "ini": "configs/d4-merge-window.tltest.ini"
+      "trace": "traces/same-address-miss-overlap.ops",
+      "ini": "configs/same-address-miss-overlap.tltest.ini"
     },
     {
-      "name": "d4-promote-burst",
+      "name": "acquire-upgrade-burst",
       "mode": "trace",
-      "trace": "traces/d4-promote-burst.ops",
-      "ini": "configs/d4-promote-burst.tltest.ini"
+      "trace": "traces/acquire-upgrade-burst.ops",
+      "ini": "configs/acquire-upgrade-burst.tltest.ini"
     },
     {
-      "name": "d4-promote-burst-slowd",
+      "name": "acquire-upgrade-burst-d-backpressure",
       "mode": "trace",
-      "trace": "traces/d4-promote-burst.ops",
-      "ini": "configs/d4-promote-burst-slowd.tltest.ini"
+      "trace": "traces/acquire-upgrade-burst.ops",
+      "ini": "configs/acquire-upgrade-burst-d-backpressure.tltest.ini"
     },
     {
-      "name": "d4-put-miss-burst",
+      "name": "put-miss-burst",
       "mode": "trace",
-      "trace": "traces/d4-put-miss-burst.ops",
-      "ini": "configs/d4-put-miss-burst.tltest.ini"
+      "trace": "traces/put-miss-burst.ops",
+      "ini": "configs/put-miss-burst.tltest.ini"
     },
     {
-      "name": "d4-snp-dirty-mix",
+      "name": "snoop-dirty-holder-mix",
       "mode": "trace",
-      "trace": "traces/d4-snp-dirty-mix.ops",
-      "ini": "configs/d4-snp-dirty-mix.tltest.ini"
+      "trace": "traces/snoop-dirty-holder-mix.ops",
+      "ini": "configs/snoop-dirty-holder-mix.tltest.ini"
     },
     {
-      "name": "d4-snp-state-matrix",
+      "name": "snoop-holder-state-matrix",
       "mode": "trace",
-      "trace": "traces/d4-snp-state-matrix.ops",
-      "ini": "configs/d4-snp-state-matrix.tltest.ini"
+      "trace": "traces/snoop-holder-state-matrix.ops",
+      "ini": "configs/snoop-holder-state-matrix.tltest.ini"
     },
     {
-      "name": "d4-wb-4state",
+      "name": "writeback-victim-state-matrix",
       "mode": "trace",
-      "trace": "traces/d4-wb-4state.ops",
-      "ini": "configs/d4-wb-4state.tltest.ini"
+      "trace": "traces/writeback-victim-state-matrix.ops",
+      "ini": "configs/writeback-victim-state-matrix.tltest.ini"
     },
     {
-      "name": "d4-get-trunk-probe",
+      "name": "get-trunk-probe",
       "mode": "trace",
-      "trace": "traces/d4-get-trunk-probe.ops",
-      "ini": "configs/d4-get-trunk-probe.tltest.ini"
+      "trace": "traces/get-trunk-probe.ops",
+      "ini": "configs/get-trunk-probe.tltest.ini"
     },
     {
       "name": "cache-mmio-contention",
@@ -337,28 +337,28 @@
       "trace": "traces/coverage/toggle-data-writes.ops"
     },
     {
-      "name": "d4-cbo-clean",
+      "name": "cbo-clean-smoke",
       "mode": "trace",
-      "ini": "configs/d4-cbo-clean.tltest.ini",
-      "trace": "traces/d4-cbo-clean.ops"
+      "ini": "configs/cbo-clean-smoke.tltest.ini",
+      "trace": "traces/cbo-clean-smoke.ops"
     },
     {
-      "name": "d5-share-matrix",
+      "name": "cross-agent-sharing-matrix",
       "mode": "trace",
-      "ini": "configs/d5-share-matrix.tltest.ini",
-      "trace": "traces/d5-share-matrix.ops"
+      "ini": "configs/cross-agent-sharing-matrix.tltest.ini",
+      "trace": "traces/cross-agent-sharing-matrix.ops"
     },
     {
-      "name": "d5-cmo-matrix",
+      "name": "cmo-cache-state-matrix",
       "mode": "trace",
-      "ini": "configs/d5-cmo-matrix.tltest.ini",
-      "trace": "traces/d5-cmo-matrix.ops"
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "trace": "traces/cmo-cache-state-matrix.ops"
     },
     {
-      "name": "d5-mmio-matrix",
+      "name": "mmio-transaction-matrix",
       "mode": "trace",
-      "ini": "configs/d5-mmio-matrix.tltest.ini",
-      "trace": "traces/d5-mmio-matrix.ops"
+      "ini": "configs/mmio-transaction-matrix.tltest.ini",
+      "trace": "traces/mmio-transaction-matrix.ops"
     },
     {
       "name": "l2sn-snp-selftest",
@@ -369,49 +369,49 @@
       "l2sn_only": true
     },
     {
-      "name": "d4-snp-tob",
+      "name": "snoop-downgrade-state-matrix",
       "mode": "trace",
-      "ini": "configs/d4-snp-tob.tltest.ini",
-      "trace": "traces/d4-snp-tob.ops",
-      "chisnp": "traces/d4-snp-tob.snp",
+      "ini": "configs/snoop-downgrade-state-matrix.tltest.ini",
+      "trace": "traces/snoop-downgrade-state-matrix.ops",
+      "chisnp": "traces/snoop-downgrade-state-matrix.snp",
       "l2sn_only": true
     },
     {
-      "name": "d4-snp-wb-race",
+      "name": "snoop-writeback-race",
       "mode": "trace",
-      "ini": "configs/d4-snp-wb-race.tltest.ini",
-      "trace": "traces/d4-snp-wb-race.ops",
-      "chisnp": "traces/d4-snp-wb-race.snp",
+      "ini": "configs/snoop-writeback-race.tltest.ini",
+      "trace": "traces/snoop-writeback-race.ops",
+      "chisnp": "traces/snoop-writeback-race.snp",
       "l2sn_only": true
     },
     {
-      "name": "d6-snp-l1-probe",
+      "name": "snoop-l1-probe",
       "mode": "trace",
-      "ini": "configs/d6-snp-l1-probe.tltest.ini",
-      "trace": "traces/d6-snp-l1-probe.ops",
-      "chisnp": "traces/d6-snp-l1-probe.snp",
+      "ini": "configs/snoop-l1-probe.tltest.ini",
+      "trace": "traces/snoop-l1-probe.ops",
+      "chisnp": "traces/snoop-l1-probe.snp",
       "l2sn_only": true
     },
     {
-      "name": "d6-snp-l1-probe-burst",
+      "name": "snoop-l1-probe-burst",
       "mode": "trace",
-      "ini": "configs/d6-snp-l1-probe.tltest.ini",
-      "trace": "traces/d6-snp-l1-probe.ops",
-      "chisnp": "traces/d6-snp-l1-probe-burst.snp",
+      "ini": "configs/snoop-l1-probe.tltest.ini",
+      "trace": "traces/snoop-l1-probe.ops",
+      "chisnp": "traces/snoop-l1-probe-burst.snp",
       "l2sn_only": true
     },
     {
-      "name": "d6-snp-l1-probe-burst-held",
+      "name": "snoop-l1-probe-burst-b-backpressure",
       "mode": "trace",
-      "ini": "configs/d6-snp-l1-probe-burst-held.tltest.ini",
-      "trace": "traces/d6-snp-l1-probe.ops",
-      "chisnp": "traces/d6-snp-l1-probe-burst.snp",
+      "ini": "configs/snoop-l1-probe-burst-b-backpressure.tltest.ini",
+      "trace": "traces/snoop-l1-probe.ops",
+      "chisnp": "traces/snoop-l1-probe-burst.snp",
       "l2sn_only": true
     },
     {
-      "name": "d4-promote-burst-sn-response-variants",
-      "trace": "traces/d4-promote-burst.ops",
-      "ini": "configs/d4-promote-burst.tltest.ini",
+      "name": "acquire-upgrade-burst-sn-response-variants",
+      "trace": "traces/acquire-upgrade-burst.ops",
+      "ini": "configs/acquire-upgrade-burst.tltest.ini",
       "chisn": {
         "split_read": true,
         "clean_read_uc": true,
@@ -427,30 +427,9 @@
       }
     },
     {
-      "name": "d4-snp-dirty-mix-sn-response-variants",
-      "trace": "traces/d4-snp-dirty-mix.ops",
-      "ini": "configs/d4-snp-dirty-mix.tltest.ini",
-      "chisn": {
-        "split_read": true,
-        "clean_read_uc": true,
-        "evict_comp_only": true
-      },
-      "chisn_expect": {
-        "split_reads": {
-          "at_least": 1
-        },
-        "unique_clean_reads": {
-          "at_least": 1
-        },
-        "evict_comp_only": {
-          "at_least": 1
-        }
-      }
-    },
-    {
-      "name": "d4-snp-state-matrix-sn-response-variants",
-      "trace": "traces/d4-snp-state-matrix.ops",
-      "ini": "configs/d4-snp-state-matrix.tltest.ini",
+      "name": "snoop-dirty-holder-mix-sn-response-variants",
+      "trace": "traces/snoop-dirty-holder-mix.ops",
+      "ini": "configs/snoop-dirty-holder-mix.tltest.ini",
       "chisn": {
         "split_read": true,
         "clean_read_uc": true,
@@ -469,9 +448,9 @@
       }
     },
     {
-      "name": "d4-wb-4state-sn-response-variants",
-      "trace": "traces/d4-wb-4state.ops",
-      "ini": "configs/d4-wb-4state.tltest.ini",
+      "name": "snoop-holder-state-matrix-sn-response-variants",
+      "trace": "traces/snoop-holder-state-matrix.ops",
+      "ini": "configs/snoop-holder-state-matrix.tltest.ini",
       "chisn": {
         "split_read": true,
         "clean_read_uc": true,
@@ -490,9 +469,30 @@
       }
     },
     {
-      "name": "d4-wb-4state-sn-split-sc",
-      "trace": "traces/d4-wb-4state.ops",
-      "ini": "configs/d4-wb-4state.tltest.ini",
+      "name": "writeback-victim-state-matrix-sn-response-variants",
+      "trace": "traces/writeback-victim-state-matrix.ops",
+      "ini": "configs/writeback-victim-state-matrix.tltest.ini",
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 1
+        },
+        "unique_clean_reads": {
+          "at_least": 1
+        },
+        "evict_comp_only": {
+          "at_least": 1
+        }
+      }
+    },
+    {
+      "name": "writeback-victim-state-matrix-sn-split-sc",
+      "trace": "traces/writeback-victim-state-matrix.ops",
+      "ini": "configs/writeback-victim-state-matrix.tltest.ini",
       "chisn": {
         "split_read": true
       },

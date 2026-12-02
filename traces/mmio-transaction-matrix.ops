@@ -1,4 +1,4 @@
-# d5 MMIO matrix: depth-16 bursts, same-addr read pairs, MG/MP interleave, write-then-read (theme 2: MMIOBridge entries/receipt).
+# MMIO matrix: depth-16 bursts, same-addr read pairs, MG/MP interleave, write-then-read (theme 2: MMIOBridge entries/receipt).
 # m1: 16 back-to-back MP (txdat + DBIDResp path)
 MP 0x000006000000 0
 MP 0x000006000008 0

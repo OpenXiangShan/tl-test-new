@@ -1,4 +1,4 @@
-# d4-snp-tob: F16/F17/F19 injection matrix on the L2SN line (+chisnp=...).
+# snoop-downgrade-state-matrix: F16/F17/F19 injection matrix on the L2SN line (+chisnp=...).
 # Three L2 holder states x five downgrade/keep snoop opcodes, one line per
 # (state, opcode) cell, every line on its own L2 set (no interference):
 #   UD  0x4000..0x4100  MW agent1 -> dirty TIP, no client holds a copy

@@ -1,4 +1,4 @@
-# d4-snp-wb-race: F20 injection edition. Dirty writebacks forced in a
+# snoop-writeback-race: F20 injection edition. Dirty writebacks forced in a
 # burst while the ChiSnCore snoops race the eviction stream.
 # Geometry: all 16 lines share L2 set 0x180 AND one L3 set (stride
 # 0x40000), so the 8 fresh dirty evictors in phase 2 must write back the

@@ -1,4 +1,4 @@
-# d4-snp-wb-race schedule: 8 old lines raced against their own eviction
+# snoop-writeback-race schedule: 8 old lines raced against their own eviction
 # writeback (dues 850-1410, phase-2 stream), 8 new resident-dirty lines
 # snooped after they land (dues 1700-2120). Opcodes alternate the two
 # families we still need: data-capable (01 SnpShared / 07 SnpUnique,
