@@ -7,7 +7,7 @@
 - `tb/`：SystemVerilog 仿真顶层（含 openLLC 与 L2SN 顶层）。
 - `config/`：覆盖率采集范围配置。
 - `suites/`：覆盖率测试套件 JSON 清单。
-- `tests/`：套件调度集成测试与 `ChiSnCore` 独立单元测试。
+- `tests/`：套件调度集成测试。
 - `docs/`：[测试套件说明](docs/COVERAGE_SUITES.md)、[L2SN 验证参考说明](docs/L2SN.md)。
 
 远程运行见 [README_REMOTE.md](README_REMOTE.md)。
