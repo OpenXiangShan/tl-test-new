@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -26,6 +27,7 @@ enum ChiReqOpcode : uint32_t {
   kChiCleanInvalid = 0x09,
   kChiMakeInvalid = 0x0A,
   kChiMakeUnique = 0x0C,
+  kChiEvict = 0x0D,
   kChiReadNotSharedDirty = 0x26,
   kChiWriteEvictFull = 0x15,
   kChiWriteCleanFull = 0x17,
@@ -43,10 +45,18 @@ enum ChiRspOpcode : uint32_t {
   kChiComp = 0x4,
   kChiCompDbidResp = 0x5,
   kChiDbidResp = 0x6,
+  kChiReadReceipt = 0x8,
 };
 
 enum ChiDatOpcode : uint32_t {
   kChiCompData = 0x4,
+};
+
+// CHI coherence response states (xscache.chi.CHICohStates).
+enum ChiResp : uint32_t {
+  kChiRespI = 0x0,
+  kChiRespSC = 0x1,
+  kChiRespUC = 0x2,
 };
 
 // DAT flit geometry for this DUT: 256-bit data flits carrying a 64-byte
@@ -65,6 +75,7 @@ struct ChiRsp {
   uint32_t opcode = 0;
   uint32_t txn_id = 0;
   uint32_t db_id = 0;
+  uint32_t resp = kChiRespI;
 };
 
 struct ChiDat {
@@ -73,6 +84,7 @@ struct ChiDat {
   uint32_t data_id = 0;  // 0/1: which 32B half of the 64B line
   uint32_t be = 0;       // byte enable, bit i covers data[i]
   uint32_t data_check = 0;  // odd parity per byte, bit i covers data[i]
+  uint32_t resp = kChiRespI;
   std::array<uint8_t, kChiDataBytes> data{};
 };
 
@@ -89,6 +101,10 @@ struct ChiDat {
 class ChiSnCore {
  public:
   explicit ChiSnCore(uint64_t response_latency = 4);
+
+  // Optional external backing; standalone tests use the sparse memory below.
+  void set_memory_backend(std::function<uint8_t(uint64_t)> read_byte,
+                          std::function<void(uint64_t, uint8_t)> write_byte);
 
   // Backdoor memory access used for memory_init and memory_expect.
   void load(uint64_t address, const std::vector<uint8_t>& bytes);
@@ -160,7 +176,12 @@ class ChiSnCore {
   struct PendingRead {
     uint32_t txn_id = 0;
     uint64_t addr = 0;
-    uint32_t total_beats = 0;     // beats in the whole line response
+    bool receipt_sent = true;   // ReadNoSnp also needs a ReadReceipt
+    bool receipt_delivered = true;
+    bool no_snoop = false;
+    uint32_t resp = kChiRespI;
+    uint32_t bytes = 0;
+    uint32_t total_beats = 0;     // beats in the response
     uint32_t beats_left = 0;      // remaining CompData beats to emit
     std::array<uint8_t, kChiLineBytes> line{};
     uint64_t ready_cycle = 0;
@@ -182,17 +203,20 @@ class ChiSnCore {
     bool dbid_delivered = false;  // grant flit consumed by the requester
     bool data_complete = false;
     bool comp_sent = false;
+    bool comp_delivered = false;
     uint64_t ready_cycle = 0;  // earliest cycle the DBIDResp may be sent
     uint64_t fired_cycle = 0;
   };
 
-  // Permission / CMO requests (MakeUnique, CleanShared, ...) need a plain
+  // Dataless requests (MakeUnique, CleanShared, Evict, ...) need a plain
   // Comp on rx_rsp: no data beats and no DBID grant.
   struct PendingGrant {
     uint32_t txn_id = 0;
     uint64_t addr = 0;
     uint64_t ready_cycle = 0;
     uint64_t fired_cycle = 0;
+    uint32_t resp = kChiRespI;
+    bool compack_expected = false;
   };
 
   void fail(const std::string& message);
@@ -200,7 +224,10 @@ class ChiSnCore {
   void release_dbid(uint32_t db_id);
   void present_next_flits();
 
-  // Sparse 64B-line memory.
+  std::function<uint8_t(uint64_t)> read_byte_;
+  std::function<void(uint64_t, uint8_t)> write_byte_;
+
+  // Sparse 64B-line memory (used when no external backend is attached).
   std::map<uint64_t, std::array<uint8_t, kChiLineBytes>> memory_;
 
   std::deque<PendingRead> reads_;

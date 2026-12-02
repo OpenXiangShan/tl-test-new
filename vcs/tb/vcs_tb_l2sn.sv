@@ -55,8 +55,10 @@ module tltest_vcs_tb;
     output logic tx_dat_ready,
     output logic rx_rsp_valid, output logic [4:0] rx_rsp_opcode,
     output logic [11:0] rx_rsp_txn, output logic [11:0] rx_rsp_dbid,
+    output logic [2:0] rx_rsp_resp,
     output logic rx_dat_valid, output logic [3:0] rx_dat_opcode,
-    output logic [11:0] rx_dat_txn, output logic [1:0] rx_dat_dataid,
+    output logic [11:0] rx_dat_txn, output logic [2:0] rx_dat_resp,
+    output logic [1:0] rx_dat_dataid,
     output logic [3:0] rx_dat_datasrc, output logic [255:0] rx_dat_data,
     output logic [31:0] rx_dat_check
   );
@@ -202,7 +204,7 @@ module tltest_vcs_tb;
   wire          mmio_d_valid;
   wire  [3:0]   mmio_d_opcode;
   wire  [1:0]   mmio_d_param;
-  wire          mmio_d_size;
+  wire   [1:0]  mmio_d_size;
   wire   [3:0]  mmio_d_source;
   wire          mmio_d_sink;
   wire          mmio_d_denied;
@@ -301,7 +303,7 @@ module tltest_vcs_tb;
   logic [11:0]     io_chi_0_rx_rsp_bits_txnID;
   logic [4:0]      io_chi_0_rx_rsp_bits_opcode;
   wire  [1:0]      io_chi_0_rx_rsp_bits_respErr;
-  wire  [2:0]      io_chi_0_rx_rsp_bits_resp;
+  logic [2:0]      io_chi_0_rx_rsp_bits_resp;
   wire  [2:0]      io_chi_0_rx_rsp_bits_fwdState;
   wire  [2:0]      io_chi_0_rx_rsp_bits_cBusy;
   logic [11:0]     io_chi_0_rx_rsp_bits_dbID;
@@ -317,7 +319,7 @@ module tltest_vcs_tb;
   wire  [10:0]     io_chi_0_rx_dat_bits_homeNID;
   logic [3:0]      io_chi_0_rx_dat_bits_opcode;
   wire  [1:0]      io_chi_0_rx_dat_bits_respErr;
-  wire  [2:0]      io_chi_0_rx_dat_bits_resp;
+  logic [2:0]      io_chi_0_rx_dat_bits_resp;
   logic [3:0]      io_chi_0_rx_dat_bits_dataSource;
   wire  [2:0]      io_chi_0_rx_dat_bits_cBusy;
   wire  [11:0]     io_chi_0_rx_dat_bits_dbID;
@@ -349,16 +351,12 @@ module tltest_vcs_tb;
   wire  [8:0]      io_chi_0_rx_snp_bits_mpam_partID;
   wire             io_chi_0_rx_snp_bits_mpam_mpamNS;
 
-  // SN-side inputs the model never asserts are tied to zero (same policy as
-  // CUTE-Test vcs/vcs_tb_l2.sv): resp/respErr are valid as 0 for every
-  // opcode ChiSnCore emits, and the L2 does not consume the tag/mpam/qos
-  // fields on the rx side. rx_snp stays quiet in this baseline; active
-  // snoop injection is the follow-up extension.
+  // Unused SN-side fields are tied to zero; Resp is driven by ChiSnCore
+  // because the L2 consumes its coherence state. RX snoops stay quiet.
   assign io_chi_0_rx_rsp_bits_qos = '0;
   assign io_chi_0_rx_rsp_bits_tgtID = '0;
   assign io_chi_0_rx_rsp_bits_srcID = '0;
   assign io_chi_0_rx_rsp_bits_respErr = '0;
-  assign io_chi_0_rx_rsp_bits_resp = '0;
   assign io_chi_0_rx_rsp_bits_fwdState = '0;
   assign io_chi_0_rx_rsp_bits_cBusy = '0;
   assign io_chi_0_rx_rsp_bits_pCrdType = '0;
@@ -369,7 +367,6 @@ module tltest_vcs_tb;
   assign io_chi_0_rx_dat_bits_srcID = '0;
   assign io_chi_0_rx_dat_bits_homeNID = '0;
   assign io_chi_0_rx_dat_bits_respErr = '0;
-  assign io_chi_0_rx_dat_bits_resp = '0;
   assign io_chi_0_rx_dat_bits_cBusy = '0;
   assign io_chi_0_rx_dat_bits_dbID = '0;
   assign io_chi_0_rx_dat_bits_ccID = '0;
@@ -752,8 +749,10 @@ module tltest_vcs_tb;
         io_chi_0_tx_req_ready, io_chi_0_tx_rsp_ready, io_chi_0_tx_dat_ready,
         io_chi_0_rx_rsp_valid, io_chi_0_rx_rsp_bits_opcode,
         io_chi_0_rx_rsp_bits_txnID, io_chi_0_rx_rsp_bits_dbID,
+        io_chi_0_rx_rsp_bits_resp,
         io_chi_0_rx_dat_valid, io_chi_0_rx_dat_bits_opcode,
-        io_chi_0_rx_dat_bits_txnID, io_chi_0_rx_dat_bits_dataID,
+        io_chi_0_rx_dat_bits_txnID, io_chi_0_rx_dat_bits_resp,
+        io_chi_0_rx_dat_bits_dataID,
         io_chi_0_rx_dat_bits_dataSource, io_chi_0_rx_dat_bits_data,
         io_chi_0_rx_dat_bits_dataCheck
       );
@@ -780,7 +779,7 @@ module tltest_vcs_tb;
       // MMIO client: A ready and D response are DUT outputs.
       SvTileLinkMMIOPushChannelA(DEV_MMIO, !reset, mmio_a_ready_v);
       SvTileLinkMMIOPushChannelD(DEV_MMIO, !reset, mmio_d_valid_v, mmio_d_opcode,
-                                 mmio_d_param, {2'b0, mmio_d_size},
+                                 mmio_d_param, {1'b0, mmio_d_size},
                                  {{60{1'b0}}, mmio_d_source},
                                  {{63{1'b0}}, mmio_d_sink},
                                  mmio_d_denied, mmio_d_data, mmio_d_corrupt);

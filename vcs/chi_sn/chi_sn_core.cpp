@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <sstream>
+#include <utility>
 
 namespace cute {
 namespace verification {
@@ -47,11 +48,11 @@ bool is_write_opcode(uint32_t opcode) {
   }
 }
 
-// Permission / CMO requests: the L2 (coupledL2 MSHR TL->CHI mapping) issues
-// these for PutFull/AcquirePerm (MakeUnique) and cache op hints; they are
-// answered with a plain Comp on rx_rsp, no data and no DBID.
+// Dataless requests: permission / CMO operations and Evict complete with a
+// plain Comp on rx_rsp, without data or a DBID.
 bool is_grant_opcode(uint32_t opcode) {
   switch (opcode) {
+    case kChiEvict:
     case kChiMakeUnique:
     case kChiCleanShared:
     case kChiCleanInvalid:
@@ -78,6 +79,12 @@ bool is_writeback_opcode(uint32_t opcode) {
   }
 }
 
+uint32_t read_resp(uint32_t opcode) {
+  if (opcode == kChiReadNoSnp) return kChiRespI;
+  if (opcode == kChiReadUnique) return kChiRespUC;
+  return kChiRespSC;
+}
+
 }  // namespace
 
 ChiSnCore::ChiSnCore(uint64_t response_latency)
@@ -85,11 +92,24 @@ ChiSnCore::ChiSnCore(uint64_t response_latency)
   for (uint32_t id = 0; id < kDbidPoolSize; ++id) free_dbids_.push_back(id);
 }
 
+void ChiSnCore::set_memory_backend(
+    std::function<uint8_t(uint64_t)> read_byte,
+    std::function<void(uint64_t, uint8_t)> write_byte) {
+  if (static_cast<bool>(read_byte) != static_cast<bool>(write_byte)) {
+    read_byte_ = nullptr;
+    write_byte_ = nullptr;
+    fail("CHI SN: memory backend must provide both read and write callbacks");
+    return;
+  }
+  read_byte_ = std::move(read_byte);
+  write_byte_ = std::move(write_byte);
+}
+
 void ChiSnCore::load(uint64_t address, const std::vector<uint8_t>& bytes) {
   for (size_t i = 0; i < bytes.size(); ++i) {
     const uint64_t addr = address + i;
-    auto& line = memory_[line_base(addr)];
-    line[addr % kChiLineBytes] = bytes[i];
+    if (write_byte_) write_byte_(addr, bytes[i]);
+    else memory_[line_base(addr)][addr % kChiLineBytes] = bytes[i];
   }
 }
 
@@ -97,6 +117,10 @@ std::vector<uint8_t> ChiSnCore::read(uint64_t address, size_t size) const {
   std::vector<uint8_t> bytes(size, 0);
   for (size_t i = 0; i < size; ++i) {
     const uint64_t addr = address + i;
+    if (read_byte_) {
+      bytes[i] = read_byte_(addr);
+      continue;
+    }
     const auto it = memory_.find(line_base(addr));
     if (it != memory_.end()) bytes[i] = it->second[addr % kChiLineBytes];
   }
@@ -116,12 +140,8 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     // Credit return carries no response requirement.
     return;
   }
-  // A txnID must stay unique while its transaction is outstanding (reads,
-  // permission grants, and writes until the DBID grant is delivered); reuse
-  // would corrupt the CompData and pre-grant keying above. For writes the
-  // CHI rule ends at the grant: after DBIDResp / CompDBIDResp the requester
-  // may reuse the TxnID, and the remaining beats and Comp are keyed by the
-  // granted DBID alone.
+  // Split writes retain the request TxnID until Comp is consumed. Merged
+  // writes can release it at CompDBIDResp, while DAT remains keyed by DBID.
   for (const auto& read : reads_) {
     if (read.txn_id == req.txn_id) {
       std::ostringstream message;
@@ -133,11 +153,11 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     }
   }
   for (const auto& write : writes_) {
-    if (write.dbid_delivered) continue;
+    if (write.comp_delivered) continue;
     if (write.req_txn_id == req.txn_id) {
       std::ostringstream message;
       message << "CHI SN: txnID " << req.txn_id
-              << " reused while write grant undelivered (addr 0x" << std::hex
+              << " reused while write completion undelivered (addr 0x" << std::hex
               << write.addr << std::dec << ")";
       fail(message.str());
       return;
@@ -156,6 +176,8 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     PendingGrant grant;
     grant.txn_id = req.txn_id;
     grant.addr = req.addr;
+    grant.resp = req.opcode == kChiMakeUnique ? kChiRespUC : kChiRespI;
+    grant.compack_expected = req.opcode == kChiMakeUnique;
     grant.ready_cycle = cycle_ + response_latency_;
     grant.fired_cycle = cycle_;
     grants_.push_back(grant);
@@ -163,29 +185,27 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     return;
   }
   if (is_read_opcode(req.opcode)) {
+    if (req.addr % bytes != 0) {
+      fail("CHI SN: misaligned read address");
+      return;
+    }
     PendingRead job;
     job.txn_id = req.txn_id;
     job.addr = req.addr;
-    job.total_beats = bytes / kChiDataBytes;
+    job.no_snoop = req.opcode == kChiReadNoSnp;
+    job.resp = read_resp(req.opcode);
+    job.bytes = bytes;
+    job.receipt_sent = !job.no_snoop;
+    job.receipt_delivered = !job.no_snoop;
+    job.total_beats = (bytes + kChiDataBytes - 1) / kChiDataBytes;
     job.beats_left = job.total_beats;
     job.ready_cycle = cycle_ + response_latency_;
     job.fired_cycle = cycle_;
-    const std::vector<uint8_t> line = read(req.addr, bytes);
-    std::copy(line.begin(), line.end(), job.line.begin());
     reads_.push_back(job);
     ++accepted_reads_;
     return;
   }
   if (is_write_opcode(req.opcode)) {
-    if (bytes < kChiDataBytes) {
-      // beats_expected would be zero: no DAT could ever complete the write,
-      // the DBID would leak and the case would hang without a reason.
-      std::ostringstream message;
-      message << "CHI SN: write size " << req.size
-              << " below one 32B beat is not modelled";
-      fail(message.str());
-      return;
-    }
     // A full DBID pool defers the grant instead of failing the case: a real
     // SN withholds DBIDResp until a DBID recycles, back-pressuring the
     // requester. The grant loop below retries the allocation.
@@ -196,7 +216,7 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     job.db_id = db_id;
     job.dbid_assigned = dbid_assigned;
     job.addr = req.addr;
-    job.beats_expected = bytes / kChiDataBytes;
+    job.beats_expected = (bytes + kChiDataBytes - 1) / kChiDataBytes;
     job.partial = req.opcode == kChiWriteNoSnpPtl ||
                   req.opcode == kChiWriteUniquePtl ||
                   req.opcode == kChiWriteBackPtl;
@@ -277,8 +297,8 @@ void ChiSnCore::on_dat_fire(const ChiDat& dat) {
   const uint64_t beat_addr = line_base(job->addr) + dat.data_id * kChiDataBytes;
   for (size_t i = 0; i < kChiDataBytes; ++i) {
     if (job->partial && ((dat.be >> i) & 1u) == 0) continue;
-    auto& line = memory_[line_base(beat_addr)];
-    line[beat_addr % kChiLineBytes + i] = dat.data[i];
+    if (write_byte_) write_byte_(beat_addr + i, dat.data[i]);
+    else memory_[line_base(beat_addr)][beat_addr % kChiLineBytes + i] = dat.data[i];
   }
   if (++job->beats_received >= job->beats_expected) job->data_complete = true;
   ++dat_tx_fire_count_;  // watchdog: an accepted write beat is a completion
@@ -317,14 +337,20 @@ void ChiSnCore::on_rsp_fire(const ChiRsp& rsp) {
 void ChiSnCore::rsp_out_consume() {
   if (rsp_out_.valid) {
     ++rsp_consumed_count_;
-    // Receiving DBIDResp / CompDBIDResp releases the requester's TxnID
-    // (CHI): the remaining beats and the Comp are keyed by the granted
-    // DBID alone, so the write leaves the TxnID uniqueness set here.
+    if (rsp_out_.bits.opcode == kChiReadReceipt) {
+      for (auto& read : reads_) {
+        if (read.txn_id == rsp_out_.bits.txn_id) read.receipt_delivered = true;
+      }
+    }
     if (rsp_out_.bits.opcode == kChiDbidResp ||
-        rsp_out_.bits.opcode == kChiCompDbidResp) {
+        rsp_out_.bits.opcode == kChiCompDbidResp ||
+        rsp_out_.bits.opcode == kChiComp) {
       for (auto& write : writes_) {
-        if (write.dbid_assigned && write.db_id == rsp_out_.bits.db_id) {
-          write.dbid_delivered = true;
+        if (write.dbid_assigned && !write.comp_delivered &&
+            write.db_id == rsp_out_.bits.db_id &&
+            write.req_txn_id == rsp_out_.bits.txn_id) {
+          if (rsp_out_.bits.opcode != kChiComp) write.dbid_delivered = true;
+          if (rsp_out_.bits.opcode != kChiDbidResp) write.comp_delivered = true;
           break;
         }
       }
@@ -353,6 +379,18 @@ bool ChiSnCore::allocate_dbid(uint32_t* db_id) {
 void ChiSnCore::release_dbid(uint32_t db_id) { free_dbids_.push_back(db_id); }
 
 void ChiSnCore::present_next_flits() {
+  // Recycle completed writes first so freed DBIDs can be allocated this cycle.
+  // Keep DBIDs until both the response handshakes and all DAT beats finish.
+  for (auto it = writes_.begin(); it != writes_.end();) {
+    if (it->dbid_delivered && it->comp_delivered &&
+        it->beats_received >= it->beats_expected) {
+      release_dbid(it->db_id);
+      it = writes_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
   // One RSP and one DAT flit may be presented per cycle. Write-side grants
   // (DBIDResp / CompDBIDResp), write completions (Comp) and permission
   // grants (Comp) take the RSP slot; read data takes the DAT slot.
@@ -383,11 +421,22 @@ void ChiSnCore::present_next_flits() {
       }
       if (!write.merged && write.data_complete) {
         ChiRsp rsp;
-        rsp.txn_id = write.db_id;
+        rsp.txn_id = write.req_txn_id;
         rsp.db_id = write.db_id;
         rsp.opcode = kChiComp;
         write.comp_sent = true;
         rsp_out_ = {true, rsp};
+        break;
+      }
+    }
+    if (!rsp_out_.valid) {
+      for (auto& read : reads_) {
+        if (read.receipt_sent) continue;
+        ChiRsp rsp;
+        rsp.opcode = kChiReadReceipt;
+        rsp.txn_id = read.txn_id;
+        rsp_out_ = {true, rsp};
+        read.receipt_sent = true;
         break;
       }
     }
@@ -396,44 +445,47 @@ void ChiSnCore::present_next_flits() {
       ChiRsp rsp;
       rsp.txn_id = grants_.front().txn_id;
       rsp.opcode = kChiComp;
+      rsp.resp = grants_.front().resp;
       rsp_out_ = {true, rsp};
+      if (grants_.front().compack_expected) ++delivered_lines_;
       grants_.pop_front();
-      // CompAck answers Comp-class responses generally, not only CompData:
-      // the L2 also acks permission grants (MakeUnique & co).
-      ++delivered_lines_;
-    }
-  }
-
-  // Recycle writes whose grant, optional completion and data are all done;
-  // merged grants must survive until the data beats have arrived.
-  for (auto it = writes_.begin(); it != writes_.end();) {
-    if (it->dbid_sent && it->comp_sent &&
-        it->beats_received >= it->beats_expected) {
-      release_dbid(it->db_id);
-      it = writes_.erase(it);
-    } else {
-      ++it;
     }
   }
 
   if (!dat_out_.valid && !reads_.empty()) {
     PendingRead& job = reads_.front();
-    if (job.ready_cycle <= cycle_) {
+    if (job.ready_cycle <= cycle_ && job.receipt_delivered) {
       const uint32_t beat_index = job.total_beats - job.beats_left;
+      if (beat_index == 0) {
+        // CompDBIDResp may complete before write DAT arrives. Do not let a
+        // later same-line read snapshot memory until the older write lands.
+        for (const auto& write : writes_) {
+          if (write.fired_cycle <= job.fired_cycle &&
+              line_base(write.addr) == line_base(job.addr) && !write.data_complete)
+            return;
+        }
+        const std::vector<uint8_t> bytes = read(job.addr, job.bytes);
+        std::copy(bytes.begin(), bytes.end(),
+                  job.line.begin() + job.addr % kChiLineBytes);
+      }
       ChiDat dat;
       dat.opcode = kChiCompData;
       dat.txn_id = job.txn_id;
-      dat.data_id = beat_index;  // beats emitted in dataID order 0,1
-      const size_t offset = beat_index * kChiDataBytes;
+      dat.resp = job.resp;
+      dat.data_id = (job.addr % kChiLineBytes) / kChiDataBytes + beat_index;
+      const size_t offset = dat.data_id * kChiDataBytes;
       std::copy(job.line.begin() + offset,
                 job.line.begin() + offset + kChiDataBytes, dat.data.begin());
       dat_out_ = {true, dat};
       if (--job.beats_left == 0) {
-        compack_pending_.push_back(job.txn_id);
-        if (compack_pending_.size() > kCompackTrackLimit) {
-          compack_pending_.pop_front();
+        // MMIO ReadNoSnp (as issued by MMIOBridge) does not request CompAck.
+        if (!job.no_snoop) {
+          compack_pending_.push_back(job.txn_id);
+          if (compack_pending_.size() > kCompackTrackLimit) {
+            compack_pending_.pop_front();
+          }
+          ++delivered_lines_;
         }
-        ++delivered_lines_;
         reads_.pop_front();
       }
     }
@@ -466,8 +518,13 @@ std::string ChiSnCore::outstanding_summary() const {
   for (const auto& read : reads_) {
     std::ostringstream line;
     line << "read txn " << read.txn_id << " addr 0x" << std::hex
-         << read.addr << std::dec << " waiting CompData (" << read.beats_left
-         << "/" << read.total_beats << " beats left)";
+         << read.addr << std::dec;
+    if (!read.receipt_delivered) {
+      line << " waiting ReadReceipt";
+    } else {
+      line << " waiting CompData (" << read.beats_left
+           << "/" << read.total_beats << " beats left)";
+    }
     entries.push_back({cycle_ - read.fired_cycle, line.str()});
   }
   for (const auto& write : writes_) {
@@ -479,11 +536,15 @@ std::string ChiSnCore::outstanding_summary() const {
       line << " waiting DBID (pool empty)";
     } else if (!write.dbid_sent) {
       line << " waiting DBIDResp grant";
-    } else {
+    } else if (write.beats_received < write.beats_expected) {
       line << " waiting DAT beats (" << write.beats_received << "/"
            << write.beats_expected;
       if (!write.comp_sent) line << ", then Comp";
       line << ")";
+    } else if (!write.comp_sent) {
+      line << " waiting Comp";
+    } else {
+      line << " waiting Comp consume";
     }
     entries.push_back({cycle_ - write.fired_cycle, line.str()});
   }
