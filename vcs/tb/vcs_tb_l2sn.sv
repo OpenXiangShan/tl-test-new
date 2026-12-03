@@ -69,7 +69,8 @@ module tltest_vcs_tb;
     output logic [31:0] rx_dat_check,
     output logic rx_snp_valid, output logic [4:0] rx_snp_opcode,
     output logic [11:0] rx_snp_txn, output logic [10:0] rx_snp_srcid,
-    output logic [44:0] rx_snp_addr, output logic rx_snp_ret
+    output logic [44:0] rx_snp_addr, output logic rx_snp_ret,
+    output logic [10:0] rx_rsp_srcid, output logic [3:0] rx_rsp_pcrdtype
   );
   import "DPI-C" function void ChiSnObserve(
     input logic tx_req_valid, input logic [6:0] tx_req_opcode,
@@ -83,9 +84,11 @@ module tltest_vcs_tb;
     input logic [255:0] tx_dat_data,
     input logic rx_rsp_ready, input logic rx_dat_ready,
     input logic [2:0] tx_rsp_resp, input logic [2:0] tx_dat_resp,
-    input logic rx_snp_ready
+    input logic rx_snp_ready, input logic tx_req_allow_retry,
+    input logic [3:0] tx_req_pcrdtype
   );
   import "DPI-C" function bit ChiSnHasError();
+  import "DPI-C" function bit ChiSnRetryDrained();
   import "DPI-C" function string ChiSnGetMessage();
   import "DPI-C" function string ChiSnSnoopSummary();
   import "DPI-C" function string ChiSnDumpMem(
@@ -314,7 +317,7 @@ module tltest_vcs_tb;
   logic            io_chi_0_rx_rsp_valid;
   wire  [3:0]      io_chi_0_rx_rsp_bits_qos;
   wire  [10:0]     io_chi_0_rx_rsp_bits_tgtID;
-  wire  [10:0]     io_chi_0_rx_rsp_bits_srcID;
+  logic  [10:0]     io_chi_0_rx_rsp_bits_srcID;
   logic [11:0]     io_chi_0_rx_rsp_bits_txnID;
   logic [4:0]      io_chi_0_rx_rsp_bits_opcode;
   wire  [1:0]      io_chi_0_rx_rsp_bits_respErr;
@@ -322,7 +325,7 @@ module tltest_vcs_tb;
   wire  [2:0]      io_chi_0_rx_rsp_bits_fwdState;
   wire  [2:0]      io_chi_0_rx_rsp_bits_cBusy;
   logic [11:0]     io_chi_0_rx_rsp_bits_dbID;
-  wire  [3:0]      io_chi_0_rx_rsp_bits_pCrdType;
+  logic  [3:0]      io_chi_0_rx_rsp_bits_pCrdType;
   wire  [1:0]      io_chi_0_rx_rsp_bits_tagOp;
   wire             io_chi_0_rx_rsp_bits_traceTag;
   wire             io_chi_0_rx_dat_ready;
@@ -373,11 +376,9 @@ module tltest_vcs_tb;
   // injected.
   assign io_chi_0_rx_rsp_bits_qos = '0;
   assign io_chi_0_rx_rsp_bits_tgtID = '0;
-  assign io_chi_0_rx_rsp_bits_srcID = '0;
   assign io_chi_0_rx_rsp_bits_respErr = '0;
   assign io_chi_0_rx_rsp_bits_fwdState = '0;
   assign io_chi_0_rx_rsp_bits_cBusy = '0;
-  assign io_chi_0_rx_rsp_bits_pCrdType = '0;
   assign io_chi_0_rx_rsp_bits_tagOp = '0;
   assign io_chi_0_rx_rsp_bits_traceTag = '0;
   assign io_chi_0_rx_dat_bits_qos = '0;
@@ -843,6 +844,13 @@ module tltest_vcs_tb;
     logic [255:0] data;
     logic corrupt;
   } cagent_d_sample_t;
+  // MMIO A.ready must describe the edge that accepted the current request.
+  // A full bridge can deassert ready immediately after that edge.
+  logic mmio_a_ready_sampled;
+  always @(posedge clock) begin
+    if (reset) mmio_a_ready_sampled <= 0;
+    else mmio_a_ready_sampled <= mmio_a_ready_v;
+  end
   cagent_d_sample_t p0_d_sampled;
   always @(posedge clock) begin
     if (reset) p0_d_sampled <= '0;
@@ -870,7 +878,8 @@ module tltest_vcs_tb;
         io_chi_0_rx_dat_bits_dataCheck,
         io_chi_0_rx_snp_valid, io_chi_0_rx_snp_bits_opcode,
         io_chi_0_rx_snp_bits_txnID, io_chi_0_rx_snp_bits_srcID,
-        io_chi_0_rx_snp_bits_addr, io_chi_0_rx_snp_bits_retToSrc
+        io_chi_0_rx_snp_bits_addr, io_chi_0_rx_snp_bits_retToSrc,
+        io_chi_0_rx_rsp_bits_srcID, io_chi_0_rx_rsp_bits_pCrdType
       );
 
       // ---- Tick ----
@@ -893,7 +902,7 @@ module tltest_vcs_tb;
                              {{56{1'b0}}, p2_d_sink}, p2_d_denied, p2_d_data, p2_d_corrupt);
 
       // MMIO client: A ready and D response are DUT outputs.
-      SvTileLinkMMIOPushChannelA(DEV_MMIO, !reset, mmio_a_ready_v);
+      SvTileLinkMMIOPushChannelA(DEV_MMIO, !reset, mmio_a_ready_sampled);
       SvTileLinkMMIOPushChannelD(DEV_MMIO, !reset, mmio_d_valid_v, mmio_d_opcode,
                                  mmio_d_param, {1'b0, mmio_d_size},
                                  {{60{1'b0}}, mmio_d_source},
@@ -1007,7 +1016,8 @@ module tltest_vcs_tb;
         io_chi_0_tx_dat_bits_data,
         io_chi_0_rx_rsp_ready, io_chi_0_rx_dat_ready,
         io_chi_0_tx_rsp_bits_resp, io_chi_0_tx_dat_bits_resp,
-        io_chi_0_rx_snp_ready
+        io_chi_0_rx_snp_ready, io_chi_0_tx_req_bits_allowRetry,
+        io_chi_0_tx_req_bits_pCrdType
       );
       if (ChiSnHasError()) begin
         $display("[ChiSnSnp-FATAL] %s", ChiSnSnoopSummary());
@@ -1039,15 +1049,22 @@ module tltest_vcs_tb;
   end
 
   // =====================================================================
-  // Completion check, same criteria as the v3 main loop exit
+  // Completion includes background CHI retry/writeback drain.
   // =====================================================================
+  integer chisn_drain_cycles = 0;
   always @(posedge clock) begin
     if (!reset) begin
       if ((sim_time % 10000) == 0)
         $display("[%0d] [tl-test-new] Simulation time elapsed: %0dps", sim_time, sim_time);
 
       if (TileLinkSystemIsAlive() == 0) begin
-        if (TileLinkSystemIsFinished() != 0) begin
+        if (TileLinkSystemIsFinished() != 0 && !ChiSnRetryDrained()) begin
+          chisn_drain_cycles <= chisn_drain_cycles + 1;
+          if (chisn_drain_cycles >= 10000) begin
+            $display("[ChiSnSnp-FINAL] %s", ChiSnSnoopSummary());
+            $fatal(1, "CHI retry/writeback drain timed out");
+          end
+        end else if (TileLinkSystemIsFinished() != 0) begin
           $display("[Prefetch-FINAL] planned=%0d sent=%0d accepted=%0d merges=%0d returned=%0d mshr_mask=%h",
             pf_count, pf_sent, pf_accepted, merge_count, merge_return_count, merge_mshrs);
           if (pf_sent != pf_count || pf_accepted != pf_count)
@@ -1058,6 +1075,7 @@ module tltest_vcs_tb;
           // Active-snoop audit: issued/completed/outstanding plus the last
           // response records (SnpResp vs SnpRespData, resp field, data).
           $display("[ChiSnSnp-FINAL] %s", ChiSnSnoopSummary());
+          if (!ChiSnRetryDrained()) $fatal(1, "CHI retry/credit state did not drain");
           TileLinkSystemFinalize();
           $finish;
         end else begin

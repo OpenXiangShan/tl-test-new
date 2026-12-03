@@ -652,6 +652,15 @@ class ChiSnCountsTest(unittest.TestCase):
         cls.suite = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.suite)
 
+    def test_retry_counts_and_drain(self):
+        log = '[ChiSnSnp-FINAL] retry_acks=8 credit_grants=8 retry_reissues=8 retry_pending=0'
+        rules = {key: {'at_least': 8} for key in ('retry_acks', 'credit_grants', 'retry_reissues')}
+        self.assertEqual(self.suite.check_chisn_counts(log, rules)['retry_reissues'], 8)
+        with self.assertRaises(ValueError):
+            self.suite.check_chisn_counts(log.replace('retry_pending=0', 'retry_pending=1'), rules)
+        with self.assertRaises(ValueError):
+            self.suite.check_chisn_counts(log.replace('retry_reissues=8', 'retry_reissues=7'), rules)
+
     def test_observed_counts(self):
         counts = self.suite.check_chisn_counts(
             '[ChiSnSnp-FINAL] snoops issued=0; split_reads=12 unique_clean_reads=7 evict_comp_only=3',

@@ -173,6 +173,13 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
   }
   const uint32_t bytes = 1u << req.size;
   if (req.opcode == kChiPcrdReturn) {
+    if (retry_enabled_) {
+      if (req.pcrd_type != 3 || credits_ == 0) {
+        fail("CHI SN: PCrdReturn without matching credit");
+        return;
+      }
+      --credits_;
+    }
     // Credit return carries no response requirement.
     return;
   }
@@ -205,6 +212,42 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
       message << "CHI SN: txnID " << req.txn_id
               << " reused while grant still outstanding";
       fail(message.str());
+      return;
+    }
+  }
+  if (retry_enabled_) {
+    auto pending = retries_.find(req.txn_id);
+    if (pending != retries_.end()) {
+      const ChiReq& original = pending->second.req;
+      if (req.allow_retry || !pending->second.ack_delivered || credits_ == 0 ||
+          req.pcrd_type != 3 || req.addr != original.addr ||
+          req.size != original.size || req.opcode != original.opcode) {
+        fail("CHI SN: invalid retry reissue (identity, allowRetry or credit)");
+        return;
+      }
+      --credits_;
+      retries_.erase(pending);
+      ++retry_reissues_;
+    } else if (req.allow_retry) {
+      PendingRetry pending;
+      pending.req = req;
+      retries_[req.txn_id] = pending;
+      RetryEvent ack, credit;
+      ack.rsp.opcode = kChiRetryAck;
+      ack.rsp.txn_id = req.txn_id;
+      ack.rsp.src_id = 1;
+      ack.rsp.pcrd_type = 3;
+      credit.rsp.opcode = kChiPCrdGrant;
+      // Credits are pooled by (srcID, pCrdType), never by TxnID.
+      credit.rsp.src_id = 1;
+      credit.rsp.pcrd_type = 3;
+      ack.due = cycle_ + (credit_first_ ? 128 : 1);
+      credit.due = cycle_ + (credit_first_ ? 1 : 128);
+      retry_events_.push_back(ack);
+      retry_events_.push_back(credit);
+      return;
+    } else {
+      fail("CHI SN: non-retryable request without prior RetryAck");
       return;
     }
   }
@@ -421,6 +464,7 @@ void ChiSnCore::on_dat_fire(const ChiDat& dat) {
 }
 
 bool ChiSnCore::txn_id_in_use(uint32_t txn_id) const {
+  if (retries_.count(txn_id)) return true;
   for (const auto& read : reads_) {
     if (read.txn_id == txn_id) return true;
   }
@@ -558,6 +602,14 @@ void ChiSnCore::on_rsp_fire(const ChiRsp& rsp) {
 void ChiSnCore::rsp_out_consume() {
   if (rsp_out_.valid) {
     ++rsp_consumed_count_;
+    if (rsp_out_.bits.opcode == kChiRetryAck) {
+      retries_.at(rsp_out_.bits.txn_id).ack_delivered = true;
+      ++retry_acks_;
+    }
+    if (rsp_out_.bits.opcode == kChiPCrdGrant) {
+      ++credits_;
+      ++credit_grants_;
+    }
     if (rsp_out_.bits.opcode == kChiRespSepData) {
       for (auto& read : reads_) {
         if (read.txn_id == rsp_out_.bits.txn_id) read.response_delivered = true;
@@ -633,6 +685,15 @@ void ChiSnCore::present_next_flits() {
       it = writes_.erase(it);
     } else {
       ++it;
+    }
+  }
+
+  if (!rsp_out_.valid) {
+    for (auto it = retry_events_.begin(); it != retry_events_.end(); ++it) {
+      if (it->due > cycle_) continue;
+      rsp_out_ = {true, it->rsp};
+      retry_events_.erase(it);
+      break;
     }
   }
 

@@ -74,6 +74,8 @@ class Runner {
     core_.set_invalidate_callback(
         [](uint64_t addr) { MemoryInvalidateLine(addr); });
     snoop_schedule_.clear();
+    core_.set_retry(read_bool_env("TLTEST_CHISN_RETRY"),
+                    read_bool_env("TLTEST_CHISN_CREDIT_FIRST"));
     core_.set_split_read_response(read_bool_env("TLTEST_CHISN_SPLIT_READ"));
     core_.set_clean_read_unique(read_bool_env("TLTEST_CHISN_CLEAN_READ_UC"));
     core_.set_evict_comp_only(read_bool_env("TLTEST_CHISN_EVICT_COMP_ONLY"));
@@ -97,7 +99,11 @@ class Runner {
     std::ostringstream out;
     out << core_.snoop_summary() << "; split_reads=" << core_.split_reads()
         << " unique_clean_reads=" << core_.unique_clean_reads()
-        << " evict_comp_only=" << core_.evict_comp_only();
+        << " evict_comp_only=" << core_.evict_comp_only()
+        << " retry_acks=" << core_.retry_acks()
+        << " credit_grants=" << core_.credit_grants()
+        << " retry_reissues=" << core_.retry_reissues()
+        << " retry_pending=" << (core_.retry_drained() ? 0 : 1);
     return out.str();
   }
 
@@ -123,7 +129,8 @@ class Runner {
              svLogicVecVal* rx_dat_data, svLogicVecVal* rx_dat_check,
              svLogic* rx_snp_valid, svLogicVecVal* rx_snp_opcode,
              svLogicVecVal* rx_snp_txn, svLogicVecVal* rx_snp_srcid,
-             svLogicVecVal* rx_snp_addr, svLogic* rx_snp_ret) {
+             svLogicVecVal* rx_snp_addr, svLogic* rx_snp_ret, svLogicVecVal* rx_rsp_srcid,
+             svLogicVecVal* rx_rsp_pcrdtype) {
     // Release every scheduled snoop whose due cycle has come (issue_snoop
     // presents the flit immediately when the SNP slot is free).
     if (!snoop_schedule_.empty()) {
@@ -159,11 +166,15 @@ class Runner {
       put_vector(rx_rsp_txn, 1, &txn, 1);
       put_vector(rx_rsp_dbid, 1, &dbid, 1);
       put_vector(rx_rsp_resp, 1, &resp, 1);
+      put_vector(rx_rsp_srcid, 1, &rsp.src_id, 1);
+      put_vector(rx_rsp_pcrdtype, 1, &rsp.pcrd_type, 1);
     } else {
       put_vector(rx_rsp_opcode, 1, nullptr, 0);
       put_vector(rx_rsp_txn, 1, nullptr, 0);
       put_vector(rx_rsp_dbid, 1, nullptr, 0);
       put_vector(rx_rsp_resp, 1, nullptr, 0);
+      put_vector(rx_rsp_srcid, 1, nullptr, 0);
+      put_vector(rx_rsp_pcrdtype, 1, nullptr, 0);
     }
 
     const bool dat_valid = core_.dat_out_valid();
@@ -253,7 +264,8 @@ class Runner {
                const svLogicVecVal* tx_dat_check,
                const svLogicVecVal* tx_dat_data, svLogic rx_rsp_ready,
                svLogic rx_dat_ready, const svLogicVecVal* tx_rsp_resp,
-               const svLogicVecVal* tx_dat_resp, svLogic rx_snp_ready) {
+               const svLogicVecVal* tx_dat_resp, svLogic rx_snp_ready, svLogic tx_req_allow_retry,
+               const svLogicVecVal* tx_req_pcrdtype) {
     // --- CHI handshake observation (SN side ready is constantly 1) ---
     if (is_one(tx_req_valid)) {
       ChiReq req;
@@ -261,6 +273,8 @@ class Runner {
       req.txn_id = static_cast<uint32_t>(get_vector(tx_req_txn, 1));
       req.size = static_cast<uint8_t>(get_vector(tx_req_size, 1));
       req.addr = get_vector(tx_req_addr, 2);
+      req.allow_retry = is_one(tx_req_allow_retry);
+      req.pcrd_type = get_vector(tx_req_pcrdtype, 1);
       core_.on_req_fire(req);
     }
     if (is_one(tx_dat_valid)) {
@@ -293,6 +307,7 @@ class Runner {
     core_.tick();
   }
 
+  bool retry_drained() const { return core_.retry_complete(); }
   bool has_error() const { return !memory_error_.empty() || !core_.error().empty(); }
   const std::string& message() const {
     return memory_error_.empty() ? core_.error() : memory_error_;
@@ -354,13 +369,15 @@ extern "C" void ChiSnDrive(
     svLogicVecVal* rx_dat_check, svLogic* rx_snp_valid,
     svLogicVecVal* rx_snp_opcode, svLogicVecVal* rx_snp_txn,
     svLogicVecVal* rx_snp_srcid, svLogicVecVal* rx_snp_addr,
-    svLogic* rx_snp_ret) {
+    svLogic* rx_snp_ret, svLogicVecVal* rx_rsp_srcid,
+             svLogicVecVal* rx_rsp_pcrdtype) {
   runner.drive(tx_req_ready, tx_rsp_ready, tx_dat_ready, rx_rsp_valid,
                rx_rsp_opcode, rx_rsp_txn, rx_rsp_dbid, rx_rsp_resp,
                rx_dat_valid, rx_dat_opcode, rx_dat_txn, rx_dat_resp,
                rx_dat_dataid, rx_dat_datasrc,
                rx_dat_data, rx_dat_check, rx_snp_valid, rx_snp_opcode,
-               rx_snp_txn, rx_snp_srcid, rx_snp_addr, rx_snp_ret);
+               rx_snp_txn, rx_snp_srcid, rx_snp_addr, rx_snp_ret,
+               rx_rsp_srcid, rx_rsp_pcrdtype);
 }
 
 extern "C" void ChiSnObserve(
@@ -373,12 +390,14 @@ extern "C" void ChiSnObserve(
     const svLogicVecVal* tx_dat_be, const svLogicVecVal* tx_dat_check,
     const svLogicVecVal* tx_dat_data, svLogic rx_rsp_ready,
     svLogic rx_dat_ready, const svLogicVecVal* tx_rsp_resp,
-    const svLogicVecVal* tx_dat_resp, svLogic rx_snp_ready) {
+    const svLogicVecVal* tx_dat_resp, svLogic rx_snp_ready, svLogic tx_req_allow_retry,
+               const svLogicVecVal* tx_req_pcrdtype) {
   runner.observe(tx_req_valid, tx_req_opcode, tx_req_txn, tx_req_size,
                  tx_req_addr, tx_rsp_valid, tx_rsp_opcode, tx_rsp_txn,
                  tx_dat_valid, tx_dat_opcode, tx_dat_txn, tx_dat_dataid,
                  tx_dat_be, tx_dat_check, tx_dat_data, rx_rsp_ready,
-                 rx_dat_ready, tx_rsp_resp, tx_dat_resp, rx_snp_ready);
+                 rx_dat_ready, tx_rsp_resp, tx_dat_resp, rx_snp_ready,
+                 tx_req_allow_retry, tx_req_pcrdtype);
 }
 
 extern "C" unsigned char ChiSnHasError() {
@@ -401,4 +420,8 @@ extern "C" const char* ChiSnDumpMem(long long unsigned addr, int len) {
   static std::string dump;
   dump = runner.dump_mem(addr, len);
   return dump.c_str();
+}
+
+extern "C" unsigned char ChiSnRetryDrained() {
+  return runner.retry_drained() ? 1 : 0;
 }

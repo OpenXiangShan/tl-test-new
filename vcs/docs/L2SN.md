@@ -85,7 +85,7 @@ SN DPI 支持以下环境变量（仅接受 `0`/`1`，默认 `0`；非法值使�
 ```
 
 `at_least` 表示“至少”；实际计数不足或缺失则该 case 失败。支持的计数器为
-`split_reads`、`unique_clean_reads`、`evict_comp_only`，观测值保存在 job 的 `chisn_counts` 中。
+`split_reads`、`unique_clean_reads`、`evict_comp_only`、`retry_acks`、`credit_grants`、`retry_reissues`，观测值保存在 job 的 `chisn_counts` 中。
 
 延迟统一在 suite 的 `chisn_latency_cycles` 字段设置（正整数，SN 周期），未指定时为 8 周期。
 runner 通过仿真参数和 DPI 初始化传入 SN，不再读取 `TLTEST_CHISN_LATENCY` 环境变量。

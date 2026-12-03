@@ -43,6 +43,8 @@ enum ChiReqOpcode : uint32_t {
 enum ChiRspOpcode : uint32_t {
   kChiSnpResp = 0x1,
   kChiCompAck = 0x2,
+  kChiRetryAck = 0x3,
+  kChiPCrdGrant = 0x7,
   kChiComp = 0x4,
   kChiCompDbidResp = 0x5,
   kChiDbidResp = 0x6,
@@ -95,6 +97,8 @@ constexpr uint32_t kSnpTxnCount = 0x800;
 struct ChiReq {
   uint32_t opcode = 0;
   uint32_t txn_id = 0;
+  bool allow_retry = true;
+  uint32_t pcrd_type = 0;
   uint32_t size = 0;  // log2(bytes transferred)
   uint64_t addr = 0;
 };
@@ -103,6 +107,8 @@ struct ChiRsp {
   uint32_t opcode = 0;
   uint32_t txn_id = 0;
   uint32_t db_id = 0;
+  uint32_t src_id = 0;
+  uint32_t pcrd_type = 0;
   uint32_t resp = kChiRespI;  // CHIRSP resp field (coherent state + PassDirty, 3 bits)
 };
 
@@ -188,6 +194,18 @@ class ChiSnCore {
   void set_split_read_response(bool enabled) { split_read_response_ = enabled; }
   void set_clean_read_unique(bool enabled) { clean_read_unique_ = enabled; }
   void set_evict_comp_only(bool enabled) { evict_comp_only_ = enabled; }
+  void set_retry(bool enabled, bool credit_first = false) {
+    retry_enabled_ = enabled;
+    credit_first_ = credit_first;
+  }
+  uint64_t retry_acks() const { return retry_acks_; }
+  uint64_t credit_grants() const { return credit_grants_; }
+  uint64_t retry_reissues() const { return retry_reissues_; }
+  bool retry_drained() const { return retries_.empty() && retry_events_.empty() && credits_ == 0; }
+  bool retry_complete() const {
+    return !retry_enabled_ || (retry_drained() && reads_.empty() && writes_.empty() &&
+        grants_.empty() && !rsp_out_.valid && !dat_out_.valid);
+  }
   uint64_t split_reads() const { return split_reads_; }
   uint64_t unique_clean_reads() const { return unique_clean_reads_; }
   uint64_t evict_comp_only() const { return evict_comp_only_count_; }
@@ -335,6 +353,22 @@ class ChiSnCore {
   // Sparse 64B-line memory (used when no external backend is attached).
   std::map<uint64_t, std::array<uint8_t, kChiLineBytes>> memory_;
 
+  struct PendingRetry {
+    ChiReq req;
+    bool ack_delivered = false;
+  };
+  struct RetryEvent {
+    ChiRsp rsp;
+    uint64_t due = 0;
+  };
+  std::map<uint32_t, PendingRetry> retries_;
+  std::deque<RetryEvent> retry_events_;
+  bool retry_enabled_ = false;
+  bool credit_first_ = false;
+  uint64_t credits_ = 0;
+  uint64_t retry_acks_ = 0;
+  uint64_t credit_grants_ = 0;
+  uint64_t retry_reissues_ = 0;
   std::deque<PendingRead> reads_;
   std::vector<PendingWrite> writes_;
   std::deque<PendingGrant> grants_;

@@ -599,6 +599,270 @@
       "ini": "configs/prefetch-demand-merge.tltest.ini",
       "l2sn_only": true,
       "chisn_latency_cycles": 512
+    },
+    {
+      "name": "retry-acquire-upgrade-burst",
+      "mode": "trace",
+      "trace": "traces/acquire-upgrade-burst.ops",
+      "ini": "configs/acquire-upgrade-burst.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 1
+        },
+        "credit_grants": {
+          "at_least": 1
+        },
+        "retry_reissues": {
+          "at_least": 1
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-acquire-upgrade-burst-early-credit",
+      "mode": "trace",
+      "trace": "traces/acquire-upgrade-burst.ops",
+      "ini": "configs/acquire-upgrade-burst.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 1
+        },
+        "credit_grants": {
+          "at_least": 1
+        },
+        "retry_reissues": {
+          "at_least": 1
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-cmo-cache-state-matrix",
+      "mode": "trace",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "trace": "traces/cmo-cache-state-matrix.ops",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 1
+        },
+        "credit_grants": {
+          "at_least": 1
+        },
+        "retry_reissues": {
+          "at_least": 1
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-cmo-cache-state-matrix-early-credit",
+      "mode": "trace",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "trace": "traces/cmo-cache-state-matrix.ops",
+      "chisn": {
+        "retry": true,
+        "credit_first": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 1
+        },
+        "credit_grants": {
+          "at_least": 1
+        },
+        "retry_reissues": {
+          "at_least": 1
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-writeback-victim-state-matrix",
+      "mode": "trace",
+      "trace": "traces/writeback-victim-state-matrix.ops",
+      "ini": "configs/writeback-victim-state-matrix.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 1
+        },
+        "credit_grants": {
+          "at_least": 1
+        },
+        "retry_reissues": {
+          "at_least": 1
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-writeback-victim-state-matrix-early-credit",
+      "mode": "trace",
+      "trace": "traces/writeback-victim-state-matrix.ops",
+      "ini": "configs/writeback-victim-state-matrix.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 1
+        },
+        "credit_grants": {
+          "at_least": 1
+        },
+        "retry_reissues": {
+          "at_least": 1
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-mmio-mixed-contention",
+      "mode": "trace",
+      "trace": "traces/directed3-mmio-mixed-contention.ops",
+      "ini": "configs/directed3-mmio-base.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 8
+        },
+        "credit_grants": {
+          "at_least": 8
+        },
+        "retry_reissues": {
+          "at_least": 8
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-mmio-mixed-contention-early-credit",
+      "mode": "trace",
+      "trace": "traces/directed3-mmio-mixed-contention.ops",
+      "ini": "configs/directed3-mmio-base.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 8
+        },
+        "credit_grants": {
+          "at_least": 8
+        },
+        "retry_reissues": {
+          "at_least": 8
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-mmio-transaction-matrix",
+      "mode": "trace",
+      "ini": "configs/mmio-transaction-matrix.tltest.ini",
+      "trace": "traces/mmio-transaction-matrix.ops",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 8
+        },
+        "credit_grants": {
+          "at_least": 8
+        },
+        "retry_reissues": {
+          "at_least": 8
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-mmio-transaction-matrix-early-credit",
+      "mode": "trace",
+      "ini": "configs/mmio-transaction-matrix.tltest.ini",
+      "trace": "traces/mmio-transaction-matrix.ops",
+      "chisn": {
+        "retry": true,
+        "credit_first": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 8
+        },
+        "credit_grants": {
+          "at_least": 8
+        },
+        "retry_reissues": {
+          "at_least": 8
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-high-mshr-put",
+      "mode": "trace",
+      "trace": "traces/directed2-high-mshr-put.ops",
+      "ini": "configs/directed3-base.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 8
+        },
+        "credit_grants": {
+          "at_least": 8
+        },
+        "retry_reissues": {
+          "at_least": 8
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-high-mshr-put-early-credit",
+      "mode": "trace",
+      "trace": "traces/directed2-high-mshr-put.ops",
+      "ini": "configs/directed3-base.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "credit_first": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 8
+        },
+        "credit_grants": {
+          "at_least": 8
+        },
+        "retry_reissues": {
+          "at_least": 8
+        }
+      },
+      "l2sn_only": true
     }
   ]
 }
