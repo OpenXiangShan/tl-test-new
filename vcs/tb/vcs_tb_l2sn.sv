@@ -70,7 +70,8 @@ module tltest_vcs_tb;
     output logic rx_snp_valid, output logic [4:0] rx_snp_opcode,
     output logic [11:0] rx_snp_txn, output logic [10:0] rx_snp_srcid,
     output logic [44:0] rx_snp_addr, output logic rx_snp_ret,
-    output logic [10:0] rx_rsp_srcid, output logic [3:0] rx_rsp_pcrdtype
+    output logic [10:0] rx_rsp_srcid, output logic [3:0] rx_rsp_pcrdtype,
+    output logic [1:0] rx_rsp_resperr
   );
   import "DPI-C" function void ChiSnObserve(
     input logic tx_req_valid, input logic [6:0] tx_req_opcode,
@@ -320,7 +321,7 @@ module tltest_vcs_tb;
   logic  [10:0]     io_chi_0_rx_rsp_bits_srcID;
   logic [11:0]     io_chi_0_rx_rsp_bits_txnID;
   logic [4:0]      io_chi_0_rx_rsp_bits_opcode;
-  wire  [1:0]      io_chi_0_rx_rsp_bits_respErr;
+  logic [1:0]      io_chi_0_rx_rsp_bits_respErr;
   logic [2:0]      io_chi_0_rx_rsp_bits_resp;
   wire  [2:0]      io_chi_0_rx_rsp_bits_fwdState;
   wire  [2:0]      io_chi_0_rx_rsp_bits_cBusy;
@@ -376,7 +377,6 @@ module tltest_vcs_tb;
   // injected.
   assign io_chi_0_rx_rsp_bits_qos = '0;
   assign io_chi_0_rx_rsp_bits_tgtID = '0;
-  assign io_chi_0_rx_rsp_bits_respErr = '0;
   assign io_chi_0_rx_rsp_bits_fwdState = '0;
   assign io_chi_0_rx_rsp_bits_cBusy = '0;
   assign io_chi_0_rx_rsp_bits_tagOp = '0;
@@ -879,7 +879,7 @@ module tltest_vcs_tb;
         io_chi_0_rx_snp_valid, io_chi_0_rx_snp_bits_opcode,
         io_chi_0_rx_snp_bits_txnID, io_chi_0_rx_snp_bits_srcID,
         io_chi_0_rx_snp_bits_addr, io_chi_0_rx_snp_bits_retToSrc,
-        io_chi_0_rx_rsp_bits_srcID, io_chi_0_rx_rsp_bits_pCrdType
+        io_chi_0_rx_rsp_bits_srcID, io_chi_0_rx_rsp_bits_pCrdType, io_chi_0_rx_rsp_bits_respErr
       );
 
       // ---- Tick ----
@@ -1051,6 +1051,84 @@ module tltest_vcs_tb;
   // =====================================================================
   // Completion includes background CHI retry/writeback drain.
   // =====================================================================
+  // Directed checks for the a6285e3 fixes. Observe pre-edge state, then
+  // check the NDERR register update after NBA; no DUT state is forced.
+  `define FIX_MP dut.l2_nodes.slices_0.mainPipe
+  `define FIX_GB dut.l2_nodes.slices_0.grantBuf
+  `define FIX_M0 dut.l2_nodes.slices_0.mshrCtl.mshrs_0
+  bit check_nderr, check_cbo_slots;
+  integer nderr_seen = 0, nderr_released = 0;
+  integer cbo_s3_near_full = 0, cbo_enqueued = 0, cbo_acked = 0;
+  integer slot_highwater = 0, slot_blocked = 0;
+  integer grant_beats = 0, put_acks = 0, release_acks = 0;
+  bit nderr_wait_release = 0;
+  initial begin
+    check_nderr = $test$plusargs("check_comp_nderr");
+    check_cbo_slots = $test$plusargs("check_cbo_slots");
+  end
+  always @(posedge clock) begin
+    if (!reset) begin
+      if (check_nderr) begin
+        if (nderr_wait_release && !`FIX_M0.req_valid) begin
+          nderr_released++;
+          nderr_wait_release = 0;
+        end
+        if (`FIX_M0.io_resps_rxrsp_valid &&
+            `FIX_M0.io_resps_rxrsp_bits_chiOpcode == 4 &&
+            `FIX_M0.io_resps_rxrsp_bits_respErr == 3) begin
+          if (!`FIX_M0.req_valid || `FIX_M0.state_w_replResp ||
+              `FIX_M0.state_w_grant || !(`FIX_M0.state_s_cmoresp || `FIX_M0.state_w_releaseack))
+            $fatal(1, "Comp NDERR did not hit the pending replacement window");
+          nderr_seen++;
+          nderr_wait_release = 1;
+          #1;
+          if (!`FIX_M0.state_w_replResp || !`FIX_M0.denied)
+            $fatal(1, "Comp NDERR failed to set w_replResp/denied");
+        end
+      end
+      if (check_cbo_slots) begin
+        if (`FIX_GB._grantQueue_io_count > slot_highwater)
+          slot_highwater = `FIX_GB._grantQueue_io_count;
+        if (`FIX_GB.io_toReqArb_blockMSHRReqEntrance && !p0_d_ready) slot_blocked++;
+        if (`FIX_GB.io_d_task_valid && !`FIX_GB._grantQueue_io_enq_ready)
+          $fatal(1, "GrantBuffer overflow under D backpressure");
+        if (`FIX_MP.task_s3_valid && `FIX_MP.mshr_cmoresp_s3) begin
+          if (!`FIX_MP.io_status_vec_toD_0_valid || !`FIX_MP.io_status_vec_toD_0_bits_channel[0])
+            $fatal(1, "CBOAck s3 did not reserve a D slot");
+          if (!p0_d_ready && `FIX_GB._grantQueue_io_count >= 12) cbo_s3_near_full++;
+        end
+        if (`FIX_GB.io_d_task_valid && `FIX_GB.io_d_task_bits_task_opcode == 8)
+          cbo_enqueued++;
+        if (p0_d_valid && p0_d_ready) begin
+          case (p0_d_opcode)
+            8: cbo_acked++;
+            5: grant_beats++;
+            6: release_acks++;
+          endcase
+        end
+        if (p2_d_valid && p2_d_ready && p2_d_opcode == 0) put_acks++;
+      end
+    end
+  end
+  task automatic check_fix_completion;
+    if (check_nderr) begin
+      // MAgent checks the denied AccessAck against the original Put source.
+      $display("[CompNDERR-FINAL] targeted=%0d released=%0d", nderr_seen, nderr_released);
+      if (nderr_seen != 1 || nderr_released != 1)
+        $fatal(1, "Comp NDERR target/release expectation failed");
+    end
+    if (check_cbo_slots) begin
+      $display("[CBOSlots-FINAL] near_full=%0d highwater=%0d blocked=%0d enqueued=%0d acked=%0d grant_beats=%0d put_acks=%0d release_acks=%0d", cbo_s3_near_full, slot_highwater, slot_blocked, cbo_enqueued, cbo_acked, grant_beats, put_acks, release_acks);
+      if (cbo_s3_near_full == 0 || slot_highwater < 15 || slot_blocked == 0 ||
+          cbo_enqueued == 0 || cbo_enqueued != cbo_acked || grant_beats == 0 || put_acks == 0 || release_acks == 0 ||
+          `FIX_GB._grantQueue_io_count != 0)
+        $fatal(1, "CBO slot stress target/drain expectation failed");
+    end
+  endtask
+  `undef FIX_MP
+  `undef FIX_GB
+  `undef FIX_M0
+
   integer chisn_drain_cycles = 0;
   always @(posedge clock) begin
     if (!reset) begin
@@ -1076,6 +1154,7 @@ module tltest_vcs_tb;
           // response records (SnpResp vs SnpRespData, resp field, data).
           $display("[ChiSnSnp-FINAL] %s", ChiSnSnoopSummary());
           if (!ChiSnRetryDrained()) $fatal(1, "CHI retry/credit state did not drain");
+          check_fix_completion();
           TileLinkSystemFinalize();
           $finish;
         end else begin

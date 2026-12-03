@@ -258,6 +258,11 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     grant.addr = req.addr;
     grant.resp = req.opcode == kChiMakeUnique ? kChiRespUC : kChiRespI;
     grant.compack_expected = req.opcode == kChiMakeUnique || evict_only;
+    if (nderr_makeunique_once_ && req.opcode == kChiMakeUnique) {
+      grant.resp_err = kChiNDERR;
+      grant.resp = kChiRespI;
+      nderr_makeunique_once_ = false;
+    }
     if (evict_only) ++evict_comp_only_count_;
     grant.ready_cycle = cycle_ + response_latency_;
     grant.fired_cycle = cycle_;
@@ -764,6 +769,7 @@ void ChiSnCore::present_next_flits() {
       rsp.txn_id = grants_.front().txn_id;
       rsp.opcode = kChiComp;
       rsp.resp = grants_.front().resp;
+      rsp.resp_err = grants_.front().resp_err;
       rsp_out_ = {true, rsp};
     }
   }

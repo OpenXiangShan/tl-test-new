@@ -22,6 +22,7 @@ IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*\Z')
 FAILURE = re.compile(r'Fatal:|Assertion failed|assertion failure|Data mismatch|tl-test-new-FATAL|\bFAILED\b', re.I)
 METRICS = ('Line', 'Cond', 'Toggle')
 CHISN_MODES = {
+    "nderr_makeunique_once": "TLTEST_CHISN_NDERR_MAKEUNIQUE_ONCE",
     "retry": "TLTEST_CHISN_RETRY",
     "credit_first": "TLTEST_CHISN_CREDIT_FIRST",
     'split_read': 'TLTEST_CHISN_SPLIT_READ',

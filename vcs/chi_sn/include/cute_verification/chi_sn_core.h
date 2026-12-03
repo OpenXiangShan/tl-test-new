@@ -103,7 +103,11 @@ struct ChiReq {
   uint64_t addr = 0;
 };
 
+// Encoding from xscache/chi/Message.scala.
+constexpr uint32_t kChiNDERR = 3;
+
 struct ChiRsp {
+  uint32_t resp_err = 0;
   uint32_t opcode = 0;
   uint32_t txn_id = 0;
   uint32_t db_id = 0;
@@ -194,6 +198,8 @@ class ChiSnCore {
   void set_split_read_response(bool enabled) { split_read_response_ = enabled; }
   void set_clean_read_unique(bool enabled) { clean_read_unique_ = enabled; }
   void set_evict_comp_only(bool enabled) { evict_comp_only_ = enabled; }
+  // Directed fault: reject only the first MakeUnique; subsequent requests are normal.
+  void set_nderr_makeunique_once(bool enabled) { nderr_makeunique_once_ = enabled; }
   void set_retry(bool enabled, bool credit_first = false) {
     retry_enabled_ = enabled;
     credit_first_ = credit_first;
@@ -257,6 +263,7 @@ class ChiSnCore {
   }
 
  private:
+  bool nderr_makeunique_once_ = false;
   template <typename T>
   struct Flit {
     // The two-arg constructor keeps `= {valid, bits}` assignments legal under
@@ -311,6 +318,7 @@ class ChiSnCore {
   // Dataless requests (MakeUnique, CleanShared, Evict, ...) need a plain
   // Comp on rx_rsp: no data beats and no DBID grant.
   struct PendingGrant {
+    uint32_t resp_err = 0;
     uint32_t txn_id = 0;
     uint64_t addr = 0;
     uint64_t ready_cycle = 0;

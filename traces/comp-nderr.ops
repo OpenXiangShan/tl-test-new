@@ -1,0 +1,10 @@
+# First cold Put -> MakeUnique -> Comp+NDERR; rejected data must not commit.
+MW 0x02400000 1
+FE 0 0
+MR 0x02400000 1
+FE 0 0
+# Recovery on same address, with normal data checking still enabled.
+MW 0x02400000 1
+FE 0 0
+MR 0x02400000 1
+FE 0 0

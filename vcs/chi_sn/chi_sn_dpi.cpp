@@ -76,6 +76,7 @@ class Runner {
     snoop_schedule_.clear();
     core_.set_retry(read_bool_env("TLTEST_CHISN_RETRY"),
                     read_bool_env("TLTEST_CHISN_CREDIT_FIRST"));
+    core_.set_nderr_makeunique_once(read_bool_env("TLTEST_CHISN_NDERR_MAKEUNIQUE_ONCE"));
     core_.set_split_read_response(read_bool_env("TLTEST_CHISN_SPLIT_READ"));
     core_.set_clean_read_unique(read_bool_env("TLTEST_CHISN_CLEAN_READ_UC"));
     core_.set_evict_comp_only(read_bool_env("TLTEST_CHISN_EVICT_COMP_ONLY"));
@@ -130,7 +131,7 @@ class Runner {
              svLogic* rx_snp_valid, svLogicVecVal* rx_snp_opcode,
              svLogicVecVal* rx_snp_txn, svLogicVecVal* rx_snp_srcid,
              svLogicVecVal* rx_snp_addr, svLogic* rx_snp_ret, svLogicVecVal* rx_rsp_srcid,
-             svLogicVecVal* rx_rsp_pcrdtype) {
+             svLogicVecVal* rx_rsp_pcrdtype, svLogicVecVal* rx_rsp_resperr) {
     // Release every scheduled snoop whose due cycle has come (issue_snoop
     // presents the flit immediately when the SNP slot is free).
     if (!snoop_schedule_.empty()) {
@@ -168,6 +169,7 @@ class Runner {
       put_vector(rx_rsp_resp, 1, &resp, 1);
       put_vector(rx_rsp_srcid, 1, &rsp.src_id, 1);
       put_vector(rx_rsp_pcrdtype, 1, &rsp.pcrd_type, 1);
+      put_vector(rx_rsp_resperr, 1, &rsp.resp_err, 1);
     } else {
       put_vector(rx_rsp_opcode, 1, nullptr, 0);
       put_vector(rx_rsp_txn, 1, nullptr, 0);
@@ -175,6 +177,7 @@ class Runner {
       put_vector(rx_rsp_resp, 1, nullptr, 0);
       put_vector(rx_rsp_srcid, 1, nullptr, 0);
       put_vector(rx_rsp_pcrdtype, 1, nullptr, 0);
+      put_vector(rx_rsp_resperr, 1, nullptr, 0);
     }
 
     const bool dat_valid = core_.dat_out_valid();
@@ -370,14 +373,14 @@ extern "C" void ChiSnDrive(
     svLogicVecVal* rx_snp_opcode, svLogicVecVal* rx_snp_txn,
     svLogicVecVal* rx_snp_srcid, svLogicVecVal* rx_snp_addr,
     svLogic* rx_snp_ret, svLogicVecVal* rx_rsp_srcid,
-             svLogicVecVal* rx_rsp_pcrdtype) {
+             svLogicVecVal* rx_rsp_pcrdtype, svLogicVecVal* rx_rsp_resperr) {
   runner.drive(tx_req_ready, tx_rsp_ready, tx_dat_ready, rx_rsp_valid,
                rx_rsp_opcode, rx_rsp_txn, rx_rsp_dbid, rx_rsp_resp,
                rx_dat_valid, rx_dat_opcode, rx_dat_txn, rx_dat_resp,
                rx_dat_dataid, rx_dat_datasrc,
                rx_dat_data, rx_dat_check, rx_snp_valid, rx_snp_opcode,
                rx_snp_txn, rx_snp_srcid, rx_snp_addr, rx_snp_ret,
-               rx_rsp_srcid, rx_rsp_pcrdtype);
+               rx_rsp_srcid, rx_rsp_pcrdtype, rx_rsp_resperr);
 }
 
 extern "C" void ChiSnObserve(

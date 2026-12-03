@@ -15,6 +15,9 @@ public:
 private:
     uint64_t* cycles;
     uint32_t readAckBeatCnt;
+    // Explicit directed-test expectation: first Matrix Put must be denied.
+    bool expectFirstPutDenied = false;
+    int deniedPutSource = -1;
     PendingTrans<BundleChannelA<ReqField, EchoField, DATASIZE>> pendingA;
     PendingTrans<BundleChannelD<RespField, EchoField, DATASIZE>> pendingD;
     LocalScoreBoard* localBoard;

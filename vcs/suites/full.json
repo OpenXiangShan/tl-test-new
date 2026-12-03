@@ -914,6 +914,33 @@
         "+vcd_start=0",
         "+vcd_stop=0"
       ]
+    },
+    {
+      "name": "comp-nderr",
+      "mode": "trace",
+      "trace": "traces/comp-nderr.ops",
+      "ini": "configs/put-miss-burst.tltest.ini",
+      "l2sn_only": true,
+      "chisn": {
+        "nderr_makeunique_once": true
+      },
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+check_comp_nderr"
+      ]
+    },
+    {
+      "name": "cbo-d-slots",
+      "mode": "trace",
+      "trace": "traces/cbo-d-slots.ops",
+      "ini": "configs/cbo-d-slots.tltest.ini",
+      "l2sn_only": true,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+check_cbo_slots"
+      ]
     }
   ]
 }

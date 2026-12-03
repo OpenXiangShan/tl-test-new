@@ -1,6 +1,8 @@
 #include "MAgent.h"
 
 #include <memory>
+#include <cstdlib>
+#include <string>
 
 #include "../Base/TLEnum.hpp"
 
@@ -22,6 +24,8 @@ MAgent::MAgent(TLLocalConfig* cfg,
     this->uncachedBoards = ubs;
     this->cycles = cycles;
     this->localBoard = new LocalScoreBoard();
+    const char* fault = std::getenv("TLTEST_CHISN_NDERR_MAKEUNIQUE_ONCE");
+    expectFirstPutDenied = fault && std::string(fault) == "1";
 }
 
 MAgent::~MAgent() noexcept {
@@ -41,6 +45,10 @@ Resp MAgent::send_a(std::shared_ptr<BundleChannelA<ReqField, EchoField, DATASIZE
         }
 
         case TLOpcodeA::PutFullData: {
+            if (expectFirstPutDenied) {
+                deniedPutSource = a->source;
+                expectFirstPutDenied = false;
+            }
             auto entry = std::make_shared<UL_SBEntry>(this, TLOpcodeA::PutFullData, S_SENDING_A, a->address);
             localBoard->update(this, a->source, entry);
             int beat_num = pendingA.nr_beat - pendingA.beat_cnt;
@@ -137,6 +145,13 @@ void MAgent::fire_d() {
             return;
 
         auto info = localBoard->query(this, chnD.source);
+        const bool expectedDenied = int(chnD.source) == deniedPutSource;
+        tlc_assert(bool(chnD.denied) == expectedDenied, this, "Matrix D denied expectation mismatch");
+        tlc_assert(!chnD.corrupt || expectedDenied, this, "Unexpected corrupt Matrix D response");
+        if (expectedDenied) {
+            tlc_assert(TLEnumEquals(chnD.opcode, TLOpcodeD::AccessAck), this,
+                       "Expected denied Put AccessAck");
+        }
 
         bool hasData = TLEnumEquals(chnD.opcode, TLOpcodeD::AccessAckData, TLOpcodeD::GrantData);
         bool noDataAck = TLEnumEquals(chnD.opcode, TLOpcodeD::AccessAck, TLOpcodeD::ReleaseAck);
@@ -179,7 +194,17 @@ void MAgent::fire_d() {
                     "AccessAck without a tracked PutFullData!");
                 auto global_SBEntry = std::make_shared<Global_SBEntry>();
                 global_SBEntry->data = make_shared_tldata<DATASIZE>();
-                std::memcpy(global_SBEntry->data->data, info->data.data(), DATASIZE);
+                if (expectedDenied) {
+                    // The failed Put never committed. Restore the pre-Put reference value.
+                    auto old = this->globalBoard->query(this, info->address)->data;
+                    for (size_t i = 0; i < DATASIZE; ++i)
+                        global_SBEntry->data->data[i] = old ? old->data[i] : mem->access(info->address + i);
+                    deniedPutSource = -1;
+                    std::cout << "[NDERR-Put] checked denied AccessAck addr=0x"
+                              << std::hex << info->address << std::dec << std::endl;
+                } else {
+                    std::memcpy(global_SBEntry->data->data, info->data.data(), DATASIZE);
+                }
                 global_SBEntry->status = Global_SBEntry::SB_VALID;
                 this->globalBoard->update(this, info->address, global_SBEntry);
                 uncachedBoards->appendAll(this, info->address, global_SBEntry->data);
