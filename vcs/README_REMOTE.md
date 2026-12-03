@@ -84,3 +84,7 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite L2SN_REBUILD=1 SUITE_JOBS=
 ```
 
 详细构建与验证边界见 [L2SN 验证参考说明](docs/L2SN.md)。
+
+## 覆盖黑名单
+
+覆盖率按实例排除 `l2_nodes.prefetcher` 子树，L2 内部处理预取的逻辑仍参与统计。

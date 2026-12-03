@@ -51,7 +51,7 @@ module tltest_vcs_tb;
   // vcs/chi_sn/chi_sn_dpi.cpp and vcs/scripts/build_chisn_dpi.sh. Wire
   // semantics (never backpressure, dataID = beat*2, odd-parity dataCheck)
   // follow CUTE-Test's cute_vcs_dpi_l2.cpp.
-  import "DPI-C" function void ChiSnInit();
+  import "DPI-C" function void ChiSnInit(input longint unsigned latency);
   import "DPI-C" function void ChiSnQueueSnoop(
     input int due_cycle, input longint unsigned addr,
     input int opcode, input bit ret_to_src
@@ -407,7 +407,50 @@ module tltest_vcs_tb;
   // =====================================================================
   // DUT
   // =====================================================================
+  logic test_pf_valid = 0;
+  logic [63:0] test_pf_address = 0;
+  longint unsigned pf_start, pf_interval, pf_base;
+  int unsigned pf_count, pf_sent = 0, pf_accepted = 0;
+  int unsigned merge_count = 0, merge_return_count = 0;
+  int unsigned expected_merges;
+  bit check_merges;
+  logic [15:0] merge_mshrs = 0;
+  initial begin
+    if (!$value$plusargs("pf_count=%d", pf_count)) pf_count = 0;
+    if (!$value$plusargs("pf_start=%d", pf_start)) pf_start = 1400;
+    if (!$value$plusargs("pf_interval=%d", pf_interval)) pf_interval = 32;
+    if (!$value$plusargs("pf_base=%h", pf_base)) pf_base = 'h10000;
+    check_merges = $value$plusargs("expect_merges=%d", expected_merges);
+    if (pf_interval < 2 || pf_interval % 2 || pf_start % 2 || pf_base % 64)
+      $fatal(1, "Prefetch schedule requires even ticks, interval >= 2 and aligned address");
+  end
+  // The receiver is Valid-only. Audit downstream acceptance so dropped or
+  // never-issued stimuli cannot silently pass a directed coverage test.
+  always @(negedge clock) begin
+    test_pf_valid = 0;
+    if (!reset && pf_sent < pf_count && sim_time >= pf_start + pf_sent * pf_interval) begin
+      test_pf_valid = 1;
+      test_pf_address = pf_base + pf_sent * 64;
+      pf_sent = pf_sent + 1;
+    end
+  end
+  always @(posedge clock) begin
+    if (!reset) begin
+      if (dut.l2_nodes.slices_0.io_prefetch_req_valid && dut.l2_nodes.slices_0.io_prefetch_req_ready)
+        pf_accepted <= pf_accepted + 1;
+      if (dut.l2_nodes.slices_0.reqBuf.io_aMergeTask_valid) begin
+        merge_count <= merge_count + 1;
+        merge_mshrs <= merge_mshrs | dut.l2_nodes.slices_0.reqBuf.io_aMergeTask_bits_idOH;
+      end
+      if (dut.l2_nodes.slices_0.mainPipe.task_s3_valid && dut.l2_nodes.slices_0.mainPipe.task_s3_bits_mergeA)
+        merge_return_count <= merge_return_count + 1;
+    end
+  end
+
+
   TestTop dut (
+    .testPrefetch_valid(test_pf_valid),
+    .testPrefetch_address(test_pf_address),
     .clock                                (clock),
     .reset                                (reset),
     .time_sim                             (timer),
@@ -691,7 +734,13 @@ module tltest_vcs_tb;
     io_chi_0_rx_snp_bits_retToSrc = 1'b0;
 
     TileLinkSystemInitialize();
-    ChiSnInit();
+    begin
+      longint signed chisn_latency;
+      chisn_latency = 0; // Zero selects the SN model default (8 cycles).
+      if ($value$plusargs("chisn_latency_cycles=%d", chisn_latency) && chisn_latency <= 0)
+        $fatal(1, "chisn_latency_cycles must be positive");
+      ChiSnInit(chisn_latency);
+    end
 
     // Active-snoop schedule: +chisnp=<file>, one injection per line
     //   "<model cycle> <hex addr> <snp opcode> <retToSrc 0|1>"
@@ -999,6 +1048,12 @@ module tltest_vcs_tb;
 
       if (TileLinkSystemIsAlive() == 0) begin
         if (TileLinkSystemIsFinished() != 0) begin
+          $display("[Prefetch-FINAL] planned=%0d sent=%0d accepted=%0d merges=%0d returned=%0d mshr_mask=%h",
+            pf_count, pf_sent, pf_accepted, merge_count, merge_return_count, merge_mshrs);
+          if (pf_sent != pf_count || pf_accepted != pf_count)
+            $fatal(1, "Prefetch schedule did not fully reach L2");
+          if (check_merges && (merge_count != expected_merges || merge_return_count != expected_merges))
+            $fatal(1, "Prefetch merge expectation failed: expected %0d", expected_merges);
           $display("[%0d] [tl-test-new-FINAL] tl-test subsystem FINISHED.", sim_time);
           // Active-snoop audit: issued/completed/outstanding plus the last
           // response records (SnpResp vs SnpRespData, resp field, data).

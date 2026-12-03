@@ -70,8 +70,8 @@ def load_suite(path, root=None):
         raise ValueError('suite jobs must be a nonempty list')
     names, jobs = set(), []
     for entry in data['jobs']:
-        if not isinstance(entry, dict) or set(entry) - {'name', 'mode', 'trace', 'ini', 'chisnp', 'l2sn_only', 'chisn', 'chisn_expect', 'timeout_seconds', 'run_args'}:
-            raise ValueError('each job supports name, mode, trace, ini, chisnp, l2sn_only, chisn, chisn_expect, timeout_seconds and run_args')
+        if not isinstance(entry, dict) or set(entry) - {'name', 'mode', 'trace', 'ini', 'chisnp', 'l2sn_only', 'chisn', 'chisn_expect', 'chisn_latency_cycles', 'timeout_seconds', 'run_args'}:
+            raise ValueError('each job supports name, mode, trace, ini, chisnp, l2sn_only, chisn, chisn_expect, chisn_latency_cycles, timeout_seconds and run_args')
         name = entry.get('name')
         if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or name in names:
             raise ValueError('job names must be unique safe identifiers: ' + str(name))
@@ -111,6 +111,12 @@ def load_suite(path, root=None):
                 raise ValueError(name + ': chisn requires supported boolean response modes')
             job['chisn'] = modes
             job['l2sn_only'] = True
+        if 'chisn_latency_cycles' in entry:
+            latency = entry['chisn_latency_cycles']
+            if type(latency) is not int or not 0 < latency <= 0x7fffffffffffffff:
+                raise ValueError(name + ': chisn_latency_cycles must be a positive signed 64-bit integer')
+            job['chisn_latency_cycles'] = latency
+            job['l2sn_only'] = True
         if 'chisn_expect' in entry:
             expectations = entry['chisn_expect']
             allowed = {'split_reads', 'unique_clean_reads', 'evict_comp_only'}
@@ -130,6 +136,8 @@ def load_suite(path, root=None):
                 not isinstance(arg, str) or not arg.startswith('+') or any(c.isspace() for c in arg)
                 for arg in job['run_args']):
             raise ValueError(name + ': run_args must be a list of individual plusargs without whitespace')
+        if any(arg.startswith('+chisn_latency_cycles=') for arg in job['run_args']):
+            raise ValueError(name + ': use chisn_latency_cycles instead of a run_args override')
         parser = read_ini(job['ini'])
         trace_enabled = int(parser.get('tltest.fuzzer', 'trace.enable', fallback='0').strip(), 0)
         if mode == 'trace':
@@ -247,6 +255,12 @@ def check_run(job, run_dir, vdb, report):
             raise ValueError('active snoops did not complete cleanly (planned={}, issued={}, completed={}, outstanding={})'.format(
                 planned, issued, completed, outstanding))
         completion['snoops'] = dict(planned=planned, issued=issued, completed=completed, outstanding=outstanding)
+    prefetch_final = re.findall(
+        r'\[Prefetch-FINAL\] planned=(\d+) sent=(\d+) accepted=(\d+) merges=(\d+) returned=(\d+) mshr_mask=([0-9a-fA-F]+)', text)
+    if prefetch_final:
+        values = prefetch_final[-1]
+        completion['prefetch'] = dict(zip(('planned', 'sent', 'accepted', 'merges', 'returned'), map(int, values[:5])))
+        completion['prefetch']['mshr_mask'] = values[5]
     if not vdb.is_dir():
         raise ValueError('coverage database is missing')
     return dict(coverage=read_coverage(report), **completion,
@@ -272,7 +286,11 @@ def build_fingerprints(env):
     if not cache.is_absolute():
         cache = PROJECT_ROOT / cache
     paths = [cache / 'coverage/simv', PROJECT_ROOT / 'main/build/libtltest_dpi.so',
-             PROJECT_ROOT / 'vcs/tb/vcs_tb.sv', PROJECT_ROOT / 'vcs/config/coverage.hier']
+             Path(env.get('TLTEST_VCS_TB', str(PROJECT_ROOT / 'vcs/tb/vcs_tb.sv'))),
+             PROJECT_ROOT / 'vcs/config/coverage.hier']
+    if is_l2sn_mode(env):
+        paths.append(PROJECT_ROOT / 'vcs/tb/vcs_tb_l2sn.sv')
+        paths.extend(Path(p) for p in env.get('TLTEST_VCS_EXTRA_DPI_LIBS', '').split())
     return {str(path): sha256(path) for path in paths if path.is_file()}
 
 
@@ -344,6 +362,8 @@ def run_job(spec, base_env, coverage_dir, run_root, output):
         env.update({variable: '1' if modes[key] else '0'
                     for key, variable in CHISN_MODES.items()})
     run_args = list(job['run_args'])
+    if 'chisn_latency_cycles' in job:
+        run_args.append('+chisn_latency_cycles=' + str(job['chisn_latency_cycles']))
     if job.get('chisnp'):
         run_args.append('+chisnp=' + job['chisnp'])
     env.update(TLTEST_VCS_RUN_ARGS=' '.join(run_args), TLTEST_VCS_TIMEOUT=str(job['timeout_seconds']))

@@ -1,4 +1,5 @@
 begin
   line+cond+fsm+tgl
   +tree tltest_vcs_tb.dut.l2_nodes 0
+  -tree tltest_vcs_tb.dut.l2_nodes.prefetcher 0
 end

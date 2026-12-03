@@ -152,7 +152,7 @@ compile_simv() {
   [[ -f "$db_dir/constantin.cpp" ]] && db_srcs+=("$db_dir/constantin.cpp")
   command+=(-f filelist.f "${ext_models[@]}"
             "${db_srcs[@]}"
-            "$tb_file" +incdir+"$project_root/main/DPI"
+            "$tb_file" +incdir+"$project_root/main/DPI" +incdir+"$project_root/vcs/tb"
             -top tltest_vcs_tb -Mdir="$build_dir/csrc" -o "$simv_path"
             -LDFLAGS "-lsqlite3 -ldl"
             -l "$build_dir/compile.log")
@@ -172,9 +172,13 @@ ensure_coverage_cache() (
   # A subshell limits the lock descriptor lifetime to cache preparation.
   exec 9>"$build_dir/.compile.lock"
   flock -x 9
-  if [[ ! -f "$build_dir/simv" || ! -d "$build_dir/template.vdb" || "${TLTEST_VCS_REBUILD:-0}" == 1 ]]; then
+  # Instrumentation and reporting must use the same hierarchy rules. Invalidate
+  # old caches automatically when the coverage scope changes.
+  if [[ ! -f "$build_dir/simv" || ! -d "$build_dir/template.vdb" || "${TLTEST_VCS_REBUILD:-0}" == 1 ]] ||
+     ! cmp -s "$coverage_hier" "$build_dir/coverage.hier"; then
     bash "$project_root/vcs/scripts/prepare_coverage_rtl.sh" "$rtl_dir" "$coverage_rtl_dir"
     compile_simv "$build_dir" on "$coverage_rtl_dir"
+    cp "$coverage_hier" "$build_dir/coverage.hier"
   fi
 )
 

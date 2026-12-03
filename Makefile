@@ -509,7 +509,7 @@ vcs-coverage-suite:
 vcs-l2sn-setup:
 	cd ./dut/XSCache && mill -i XSCache.testtop.openllc.runMain \
 		xscache.openLLC.TestTopMatrixL2SN --core 1 --bank 1 \
-		--chiseldb 1 --tllog 1 --target-dir build/l2sn \
+		--prefetch-receiver 1 --chiseldb 1 --tllog 1 --target-dir build/l2sn \
 		--target systemverilog --split-verilog
 	$(MAKE) tltest-build-dpi-openLLC
 	bash ./vcs/scripts/build_chisn_dpi.sh

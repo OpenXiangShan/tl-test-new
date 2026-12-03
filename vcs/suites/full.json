@@ -501,6 +501,104 @@
           "at_least": 1
         }
       }
+    },
+    {
+      "timeout_seconds": 600,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=0",
+        "+expect_merges=0"
+      ],
+      "name": "demand-control",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-merge.ops",
+      "ini": "configs/prefetch-demand-merge.tltest.ini",
+      "l2sn_only": true,
+      "chisn_latency_cycles": 512
+    },
+    {
+      "timeout_seconds": 600,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=13",
+        "+expect_merges=13"
+      ],
+      "name": "late-prefetch-merge",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-merge.ops",
+      "ini": "configs/prefetch-demand-merge.tltest.ini",
+      "l2sn_only": true,
+      "chisn_latency_cycles": 512
+    },
+    {
+      "timeout_seconds": 600,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=13",
+        "+expect_merges=13"
+      ],
+      "name": "late-prefetch-merge-backpressure",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-merge.ops",
+      "ini": "configs/prefetch-demand-backpressure.tltest.ini",
+      "l2sn_only": true,
+      "chisn_latency_cycles": 512
+    },
+    {
+      "timeout_seconds": 600,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=13",
+        "+expect_merges=13"
+      ],
+      "name": "late-prefetch-merge-split-read",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-merge.ops",
+      "ini": "configs/prefetch-demand-merge.tltest.ini",
+      "l2sn_only": true,
+      "chisn": {
+        "split_read": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 13
+        }
+      },
+      "chisn_latency_cycles": 512
+    },
+    {
+      "timeout_seconds": 600,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=13",
+        "+expect_merges=0"
+      ],
+      "name": "early-prefetch-hit",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-merge.ops",
+      "ini": "configs/prefetch-demand-early.tltest.ini",
+      "l2sn_only": true,
+      "chisn_latency_cycles": 512
+    },
+    {
+      "timeout_seconds": 600,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=13",
+        "+expect_merges=0"
+      ],
+      "name": "prefetch-demand-upgrade",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-upgrade.ops",
+      "ini": "configs/prefetch-demand-merge.tltest.ini",
+      "l2sn_only": true,
+      "chisn_latency_cycles": 512
     }
   ]
 }

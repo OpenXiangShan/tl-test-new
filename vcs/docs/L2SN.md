@@ -21,7 +21,7 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-setup
 ```
 
 该目标会自动在 `eda01` 上依次完成：
-1. 生成单核单 bank 的 L2SN RTL 到 `dut/XSCache/build/l2sn`；
+1. 生成默认启用 PrefetchReceiver 的单核单 bank L2SN RTL 到 `dut/XSCache/build/l2sn`；
 2. 构建 `libtltest_dpi.so`（含 `MemoryReadByte` / `MemoryWriteByte` 共享内存接口）；
 3. 构建 `build_vcs/dpi/libchisn_dpi.so`；
 4. 清理旧的 `build_vcs/l2sn` 缓存（不影响 openLLC 缓存）。
@@ -31,7 +31,7 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-setup
 ### 2. 运行回归
 
 ```bash
-# 运行 full.json 全量回归（含 L2SN 主动 Snoop 用例，默认 8 路并行）
+# 运行 full.json 全量回归（含 L2SN 主动 Snoop 和预取定向用例，默认 64 路并行）
 vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite
 
 # 调整并行度，或在修改 RTL / testbench / DPI 后强制重编 simv
@@ -63,7 +63,7 @@ vcs/scripts/run_vcs_remote.sh vcs-l2sn-coverage-suite L2SN_REBUILD=1 SUITE_JOBS=
 ### 已知边界
 
 - **Snoop 注入范围**：仅支持非 Fwd/Stash/Query 的定向调度注入，不模拟完整多核目录协议；涉及跨核 DCT/Fwd 或真实 L3 交互的场景仍需使用 openLLC 模式。
-- **不走 AXI 通道**：INI 中的 AXI 读写延迟不控制 SN 响应时序；如需调整 SN 响应延迟，可通过环境变量 `TLTEST_CHISN_LATENCY` 设置。
+- **不走 AXI 通道**：INI 中的 AXI 读写延迟不控制 SN 响应时序；如需调整 SN 响应延迟，在 suite 用例中设置 `chisn_latency_cycles`。
 - **固定拓扑**：[vcs_tb_l2sn.sv](../tb/vcs_tb_l2sn.sv) 固定对接单核、单 bank 的 `TestTopMatrixL2SN`，Matrix prefetch 默认关闭。
 - **Trace 统计说明**：现有 Trace summary 的 `R/W/E` 计数不含 MMIO 请求，纯 MMIO 用例显示 `0/0/0` 属正常现象，其正确性由 `MMIOAgent` 与 fence drain 校验保证。
 
@@ -86,3 +86,8 @@ SN DPI 支持以下环境变量（仅接受 `0`/`1`，默认 `0`；非法值使�
 
 `at_least` 表示“至少”；实际计数不足或缺失则该 case 失败。支持的计数器为
 `split_reads`、`unique_clean_reads`、`evict_comp_only`，观测值保存在 job 的 `chisn_counts` 中。
+
+延迟统一在 suite 的 `chisn_latency_cycles` 字段设置（正整数，SN 周期），未指定时为 8 周期。
+runner 通过仿真参数和 DPI 初始化传入 SN，不再读取 `TLTEST_CHISN_LATENCY` 环境变量。
+`run_args` 不允许重复设置此延迟，以避免两个配置入口冲突。
+修改了 DPI 初始化签名后，首次运行使用 `L2SN_REBUILD=1` 重编 simv。

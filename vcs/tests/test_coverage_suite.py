@@ -246,11 +246,39 @@ class CoverageSuiteTests(unittest.TestCase):
                          json.loads((self.root / 'merged-names.json').read_text()))
         self.assertTrue(self.result_json()['jobs'][1]['chisn']['split_read'])
 
+    def test_l2sn_prefetch_latency_is_per_job(self):
+        result = self.run_suite([
+            self.job('baseline', l2sn_only=True),
+            self.job('prefetch', chisn_latency_cycles=512),
+        ], env={'TLTEST_VCS_TB': '/test/vcs_tb_l2sn.sv',
+                'TLTEST_CHISN_LATENCY': '17'}, jobs_limit=2)
+        self.assertEqual(0, result.returncode, result.stdout)
+        launches = [c for c in self.calls() if c['args'][0] == 'vcs-coverage-case']
+        latency = {}
+        for call in launches:
+            name = next(a.split('=', 1)[1] for a in call['args'] if a.startswith('NAME='))
+            latency[name] = [arg for arg in call['env']['TLTEST_VCS_RUN_ARGS'].split()
+                             if arg.startswith('+chisn_latency_cycles=')]
+        self.assertEqual({'baseline': [], 'prefetch': ['+chisn_latency_cycles=512']}, latency)
+        self.assertEqual(['baseline', 'prefetch'],
+                         json.loads((self.root / 'merged-names.json').read_text()))
+
     def test_chisn_jobs_are_skipped_for_openllc(self):
         result = self.run_suite([self.job('baseline'), self.job('split', chisn={'split_read': True})],
                                 env={'TLTEST_VCS_TB': '/test/vcs_tb.sv'})
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertEqual(['baseline'], json.loads((self.root / 'merged-names.json').read_text()))
+
+    def test_chisn_latency_rejects_invalid_and_duplicate_overrides(self):
+        for value in (0, -1, True, '512', 1 << 63):
+            with self.subTest(value=value):
+                result = self.run_suite([self.job('bad', chisn_latency_cycles=value)], dry_run=True)
+                self.assertNotEqual(0, result.returncode, result.stdout)
+                self.assert_no_launch()
+        result = self.run_suite([self.job('duplicate', chisn_latency_cycles=512,
+                                         run_args=['+chisn_latency_cycles=17'])], dry_run=True)
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        self.assert_no_launch()
 
     def test_chisn_expectations_validate_before_launch(self):
         result = self.run_suite([self.job('valid', chisn_expect={'split_reads': {'at_least': 1}})],

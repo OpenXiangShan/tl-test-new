@@ -59,8 +59,8 @@ void put_scalar(svLogic* destination, bool value) {
 
 class Runner {
  public:
-  void initialize() {
-    core_ = ChiSnCore(kDefaultResponseLatency);
+  void initialize(uint64_t latency) {
+    core_ = ChiSnCore(latency == 0 ? kDefaultResponseLatency : latency);
     memory_error_.clear();
     core_.set_memory_backend(
         [this](uint64_t addr) {
@@ -77,14 +77,7 @@ class Runner {
     core_.set_split_read_response(read_bool_env("TLTEST_CHISN_SPLIT_READ"));
     core_.set_clean_read_unique(read_bool_env("TLTEST_CHISN_CLEAN_READ_UC"));
     core_.set_evict_comp_only(read_bool_env("TLTEST_CHISN_EVICT_COMP_ONLY"));
-    const char* latency_env = std::getenv("TLTEST_CHISN_LATENCY");
-    if (latency_env != nullptr && latency_env[0] != '\0') {
-      char* end = nullptr;
-      const unsigned long long parsed = std::strtoull(latency_env, &end, 10);
-      if (end != nullptr && *end == '\0' && parsed > 0) {
-        core_.set_response_latency(parsed);
-      }
-    }
+
   }
 
   // Stimulus hook: hand a snoop to the model once the due cycle arrives.
@@ -339,7 +332,8 @@ Runner runner;
 
 }  // namespace
 
-extern "C" void ChiSnInit() { runner.initialize(); }
+// Zero selects the model default; explicit overrides arrive via the TB/DPI.
+extern "C" void ChiSnInit(unsigned long long latency) { runner.initialize(latency); }
 
 // Schedule an RXSNP injection: the flit goes out during model cycle
 // due_cycle (parsed by the tb from the +chisnp=<file> schedule).
