@@ -863,6 +863,57 @@
         }
       },
       "l2sn_only": true
+    },
+    {
+      "name": "retry-credit-contention",
+      "mode": "trace",
+      "trace": "traces/retry-credit-contention.ops",
+      "ini": "configs/directed3-mmio-base.tltest.ini",
+      "l2sn_only": true,
+      "chisn": {
+        "retry": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 100
+        },
+        "credit_grants": {
+          "at_least": 100
+        },
+        "retry_reissues": {
+          "at_least": 100
+        }
+      },
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0"
+      ]
+    },
+    {
+      "name": "retry-credit-cmo-burst",
+      "mode": "trace",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "trace": "traces/retry-credit-cmo-burst.ops",
+      "chisn": {
+        "retry": true,
+        "credit_first": false
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 150
+        },
+        "credit_grants": {
+          "at_least": 150
+        },
+        "retry_reissues": {
+          "at_least": 150
+        }
+      },
+      "l2sn_only": true,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0"
+      ]
     }
   ]
 }
