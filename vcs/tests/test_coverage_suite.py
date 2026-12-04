@@ -220,7 +220,7 @@ class CoverageSuiteTests(unittest.TestCase):
         self.assertTrue((self.output / "coverage/report_merged/session.xml").is_file())
         summary = self.result_json()
         self.assertEqual("passed", summary["status"])
-        self.assertEqual(64, summary["parallelism"])
+        self.assertEqual(128, summary["parallelism"])
         self.assertEqual([False, True], [r["d_ready_backpressure"]["enabled"] for r in summary["jobs"]])
         self.assertEqual(192, summary["jobs"][1]["d_ready_backpressure"]["low_ticks"])
         self.assertEqual(4, summary["jobs"][0]["coverage"]["Cond"]["covered"])
@@ -359,11 +359,11 @@ class CoverageSuiteTests(unittest.TestCase):
         merge_time = next(e["time"] for e in self.events() if e["stage"] == "merge")
         self.assertGreaterEqual(merge_time, max(ended.values()))
 
-    def test_default_parallelism_allows_all_jobs_below_sixty_four(self):
+    def test_default_parallelism_allows_all_jobs_below_limit(self):
         names = ["case{:02d}".format(i) for i in range(10)]
         result = self.run_suite([self.job(name) for name in names], env={"FAKE_CASE_DELAY": "0.5"})
         self.assertEqual(0, result.returncode, result.stdout)
-        self.assertEqual(64, self.result_json()["parallelism"])
+        self.assertEqual(128, self.result_json()["parallelism"])
         self.assertEqual(10, self.peak_simulations())
         self.assertEqual(names, [job["name"] for job in self.result_json()["jobs"]])
         ended = [e["time"] for e in self.events() if e["stage"] == "end"]

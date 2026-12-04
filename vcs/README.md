@@ -63,7 +63,7 @@ make vcs-coverage-merge
 python3 vcs/scripts/run_coverage_suite.py vcs/suites/full.json
 ```
 
-脚本默认最多 8 项并发，可用 `--jobs 4`（或 `-j 4`）调整，`-j 1` 串行运行。
+脚本默认最多 128 项并发，可用 `--jobs 4`（或 `-j 4`）调整，`-j 1` 串行运行。
 脚本自动走 eda01；输出各项及合并的 Line/Condition/Toggle，显式记录背压配置，并隔离失败 VDB。
 支持同一 trace 搭配不同 INI。合并范围仅为本次套件的通过项。
 清单格式、短测试与输出结构见 [COVERAGE_SUITES.md](docs/COVERAGE_SUITES.md)。

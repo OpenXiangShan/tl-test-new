@@ -15,7 +15,7 @@ vcs/scripts/run_vcs_remote.sh vcs-coverage-suite
 并行度通过 `--jobs`（缩写 `-j`）设置：
 
 ```bash
-python3 vcs/scripts/run_coverage_suite.py             # 默认最多 64 项并发
+python3 vcs/scripts/run_coverage_suite.py             # 默认最多 128 项并发
 python3 vcs/scripts/run_coverage_suite.py --jobs 4    # 最多 4 项并发
 python3 vcs/scripts/run_coverage_suite.py -j 1        # 串行运行
 ```
@@ -30,7 +30,7 @@ python3 vcs/scripts/run_coverage_suite.py -j 1        # 串行运行
 vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE=vcs/suites/full.json
 ```
 
-远端 make 入口通过 `SUITE_JOBS` 设置并行度，默认为 64：
+远端 make 入口通过 `SUITE_JOBS` 设置并行度，默认为 128：
 
 ```bash
 vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE_JOBS=4

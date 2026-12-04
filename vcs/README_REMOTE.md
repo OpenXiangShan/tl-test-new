@@ -54,7 +54,7 @@ vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE=vcs/suites/full.json
 每项显式选择自己的 trace 和 INI；日志、背压参数、失败原因和覆盖率汇总保存在独立的
 `build_vcs/suites/` 目录。详见 [测试套件说明](docs/COVERAGE_SUITES.md)。
 
-远端 make 入口默认 64 路并行：一次 SSH 启动套件，worker 在 eda01 本地运行。调整并行度：
+远端 make 入口默认 128 路并行：一次 SSH 启动套件，worker 在 eda01 本地运行。调整并行度：
 
 ```bash
 vcs/scripts/run_vcs_remote.sh vcs-coverage-suite SUITE_JOBS=4

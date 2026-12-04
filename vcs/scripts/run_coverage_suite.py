@@ -412,7 +412,7 @@ def run_job(spec, base_env, coverage_dir, run_root, output):
     return job
 
 
-def run_suite(suite, output, parallelism=64):
+def run_suite(suite, output, parallelism=128):
     if type(parallelism) is not int or parallelism <= 0:
         raise ValueError('parallelism must be a positive integer')
     output = Path(output).resolve()
@@ -539,7 +539,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('suite', nargs='?', default=str(PROJECT_ROOT / 'vcs/suites/full.json'),
                         help='JSON suite (default: vcs/suites/full.json); paths are relative to the project root')
-    parser.add_argument('-j', '--jobs', type=positive_int, default=64, help='maximum concurrent jobs (default: 64; use 1 for serial)')
+    parser.add_argument('-j', '--jobs', type=positive_int, default=128, help='maximum concurrent jobs (default: 128; use 1 for serial)')
     parser.add_argument('--output', type=Path, help='new output directory (must not already exist)')
     parser.add_argument('--dry-run', action='store_true', help='validate and show all trace/INI settings without running')
     args = parser.parse_args(argv)
