@@ -995,6 +995,30 @@
       "chisnp": "traces/nested-replacement-dirty.snp",
       "chisn_latency_cycles": 512,
       "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-probe-read",
+      "mode": "trace",
+      "trace": "traces/mshr-high-probe-read.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-release-read",
+      "mode": "trace",
+      "trace": "traces/mshr-high-release-read.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-replacement-probe",
+      "mode": "trace",
+      "trace": "traces/mshr-high-replacement-probe.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
     }
   ]
 }
