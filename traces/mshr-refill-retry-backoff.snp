@@ -1,0 +1,21 @@
+# Model-cycle snoop schedule for mshr-refill-retry-backoff.ops (chisn_latency_cycles=64).
+# Inject one SnpShared(01) on way 0 of target set after all MRs in the phase have allocated
+# MSHRs (before +64 CompData), pinning all 8 ways via dirHit while b_ready=0.
+676 1000 01 0 # phase=0 target_mshr=0
+1302 1040 01 0 # phase=1 target_mshr=1
+1902 1080 01 0 # phase=2 target_mshr=2
+2502 10c0 01 0 # phase=3 target_mshr=3
+3102 1100 01 0 # phase=4 target_mshr=4
+3702 1140 01 0 # phase=5 target_mshr=5
+4302 1180 01 0 # phase=6 target_mshr=6
+4899 11c0 01 0 # phase=7 target_mshr=7
+5503 1200 01 0 # phase=8 target_mshr=8
+6107 1240 01 0 # phase=9 target_mshr=9
+6714 1280 01 0 # phase=10 target_mshr=10
+7320 12c0 01 0 # phase=11 target_mshr=11
+7928 1300 01 0 # phase=12 target_mshr=12
+8538 1340 01 0 # phase=13 target_mshr=13
+9146 1380 01 0 # phase=14 target_mshr=14
+9744 13c0 01 0 # phase=15 target_mshr=8_alt
+10354 1400 01 0 # phase=16 target_mshr=10_alt
+10964 1440 01 0 # phase=17 target_mshr=11_alt

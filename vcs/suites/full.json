@@ -1019,6 +1019,68 @@
       "ini": "configs/cmo-cache-state-matrix.tltest.ini",
       "chisn_latency_cycles": 512,
       "l2sn_only": true
+    },
+    {
+      "name": "mshr-refill-retry-backoff",
+      "mode": "trace",
+      "trace": "traces/mshr-refill-retry-backoff.ops",
+      "ini": "configs/mshr-refill-retry-backoff.tltest.ini",
+      "chisnp": "traces/mshr-refill-retry-backoff.snp",
+      "chisn_latency_cycles": 64,
+      "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-snoop-variants",
+      "mode": "trace",
+      "trace": "traces/mshr-high-snoop-variants.ops",
+      "ini": "configs/mshr-high-snoop-variants.tltest.ini",
+      "chisnp": "traces/mshr-high-snoop-variants.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-sn-variants",
+      "mode": "trace",
+      "trace": "traces/mshr-high-sn-variants.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "split_reads": {
+          "at_least": 6
+        },
+        "evict_comp_only": {
+          "at_least": 6
+        }
+      },
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "refillbuf-nestc-sweep",
+      "mode": "trace",
+      "trace": "traces/refillbuf-nestc-sweep.ops",
+      "ini": "configs/refillbuf-nestc-sweep.tltest.ini",
+      "chisn_latency_cycles": 128,
+      "l2sn_only": true
+    },
+    {
+      "name": "late-prefetch-merge-mshr13",
+      "mode": "trace",
+      "trace": "traces/prefetch-demand-merge-mshr13.ops",
+      "ini": "configs/prefetch-demand-merge.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=14",
+        "+pf_interval=2",
+        "+expect_merges=14"
+      ],
+      "l2sn_only": true
     }
   ]
 }
