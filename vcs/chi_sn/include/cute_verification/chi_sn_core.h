@@ -55,6 +55,7 @@ enum ChiRspOpcode : uint32_t {
 
 enum ChiDatOpcode : uint32_t {
   kChiSnpRespData = 0x1,
+  kChiCopyBackWrData = 0x2,
   kChiCompData = 0x4,
   kChiSnpRespDataPtl = 0x5,
   kChiSnpRespDataFwded = 0x6,

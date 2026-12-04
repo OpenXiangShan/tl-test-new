@@ -459,7 +459,13 @@ void ChiSnCore::on_dat_fire(const ChiDat& dat) {
   job->beats_mask |= 1u << dat.data_id;
   job->last_data_id = dat.data_id;
   const uint64_t beat_addr = line_base(job->addr) + dat.data_id * kChiDataBytes;
+  // A snoop can take ownership of the dirty data before the DBID grant.
+  // The remaining CopyBackWrData then carries I: consume its beats, but
+  // do not overwrite the data already returned by the snoop. Non-copyback
+  // writes also use Resp=I and must still update memory.
+  const bool invalid_copyback = dat.opcode == kChiCopyBackWrData && dat.resp == kChiRespI;
   for (size_t i = 0; i < kChiDataBytes; ++i) {
+    if (invalid_copyback) continue;
     if (job->partial && ((dat.be >> i) & 1u) == 0) continue;
     if (write_byte_) write_byte_(beat_addr + i, dat.data[i]);
     else memory_[line_base(beat_addr)][beat_addr % kChiLineBytes + i] = dat.data[i];

@@ -941,6 +941,60 @@
         "+vcd_stop=0",
         "+check_cbo_slots"
       ]
+    },
+    {
+      "name": "nested-cmo-client-clean",
+      "mode": "trace",
+      "trace": "traces/nested-cmo-client-clean.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisnp": "traces/nested-cmo-client-clean.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "nested-cmo-client-flush",
+      "mode": "trace",
+      "trace": "traces/nested-cmo-client-flush.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisnp": "traces/nested-cmo-client-flush.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "nested-cmo-matrix-clean",
+      "mode": "trace",
+      "trace": "traces/nested-cmo-matrix-clean.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisnp": "traces/nested-cmo-matrix-clean.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "nested-cmo-matrix-invalidate",
+      "mode": "trace",
+      "trace": "traces/nested-cmo-matrix-invalidate.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisnp": "traces/nested-cmo-matrix-invalidate.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "nested-cmo-matrix-flush",
+      "mode": "trace",
+      "trace": "traces/nested-cmo-matrix-flush.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisnp": "traces/nested-cmo-matrix-flush.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "nested-replacement-dirty",
+      "mode": "trace",
+      "trace": "traces/nested-replacement-dirty.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisnp": "traces/nested-replacement-dirty.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
     }
   ]
 }
