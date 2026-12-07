@@ -322,11 +322,8 @@ ANNOTATION: "S7 [Structural]: RequestBuffer.scala:191-201 dupMask_15 requires ms
 Condition 68 "2419472111" "(dupMask_15 ? io_mshrInfo_15_bits_reqSource : buffer_0_task_reqSource) 1 -1" (2 "1")
 
 INSTANCE: tltest_vcs_tb.dut.l2_nodes.slices_0.mshrCtl.mshrs_14
-ANNOTATION: "S8 [Structural]: RequestBuffer.scala:180-182 pfThrottleByMSHR=RegNext(count>=13) blocks Hint prefetches; with 1-req/cycle pipe entrance at most 1 prefetch can enter mshrs_13 during the 1-cycle RegNext window, never mshrs_14."
+ANNOTATION: "S8: Retain the unhit SMS and prefetch merge exclusions for MSHR 14. High-address prefetch traffic exercised Stream, Stride, and Berti in this slot."
 Block 356 "1862387778" "mp_grant_task_merge_task_off <= io_aMergeTask_bits_off;"
 Condition 113 "3137801408" "((req_reqSource == 5'h0a) ? 4'b1 : ((req_reqSource == 5'h0d) ? 4'h6 : ((req_reqSource == 5'h0b) ? 4'h4 : ((req_reqSource == 5'h0c) ? 4'h5 : ((req_reqSource == 5'h0e) ? 4'h7 : ((req_reqSource == 5'h0f) ? 4'h8 : ((req_reqSource == 5'h16) ? 4'h9 : 4'b0))))))) 1 -1" (2 "1")
-Condition 115 "2727195556" "((req_reqSource == 5'h0b) ? 4'h4 : ((req_reqSource == 5'h0c) ? 4'h5 : ((req_reqSource == 5'h0e) ? 4'h7 : ((req_reqSource == 5'h0f) ? 4'h8 : ((req_reqSource == 5'h16) ? 4'h9 : 4'b0))))) 1 -1" (2 "1")
-Condition 116 "1071687189" "((req_reqSource == 5'h0c) ? 4'h5 : ((req_reqSource == 5'h0e) ? 4'h7 : ((req_reqSource == 5'h0f) ? 4'h8 : ((req_reqSource == 5'h16) ? 4'h9 : 4'b0)))) 1 -1" (2 "1")
-Condition 117 "695043242" "((req_reqSource == 5'h0e) ? 4'h7 : ((req_reqSource == 5'h0f) ? 4'h8 : ((req_reqSource == 5'h16) ? 4'h9 : 4'b0))) 1 -1" (2 "1")
 Condition 139 "1734446784" "(((((req_promoteT | (~mp_grant_task_merge_task_opcode[2])) | ((mp_grant_task_merge_task_opcode == 4'h5) & (mp_grant_task_merge_task_param == 3'b1))) | (((mp_grant_task_merge_task_opcode == 4'h6) | (mp_grant_task_merge_task_opcode == 4'h7)) & (|mp_grant_task_merge_task_param)))) ? 2'h2 : 2'b1) 1 -1" (1 "0")
 

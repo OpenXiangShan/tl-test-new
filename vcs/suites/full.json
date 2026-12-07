@@ -1208,6 +1208,124 @@
       "chisnp": "traces/reserved-mshr-address-data-toggle.snp",
       "chisn_latency_cycles": 512,
       "l2sn_only": true
+    },
+    {
+      "name": "grant-mid-address-toggle",
+      "mode": "trace",
+      "trace": "traces/grant-mid-address-toggle.ops",
+      "ini": "configs/grant-high-address-toggle.tltest.ini",
+      "l2sn_only": true
+    },
+    {
+      "name": "prefetch-tag-ffff00010000",
+      "mode": "trace",
+      "trace": "traces/prefetch-high-address-toggle.ops",
+      "ini": "configs/toggle-address-48bit.tltest.ini",
+      "chisn_latency_cycles": 80,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=112",
+        "+pf_start=1400",
+        "+pf_interval=14",
+        "+pf_source_sweep",
+        "+pf_base=ffff00010000"
+      ],
+      "l2sn_only": true
+    },
+    {
+      "name": "prefetch-tag-0000ff810000",
+      "mode": "trace",
+      "trace": "traces/prefetch-high-address-toggle.ops",
+      "ini": "configs/toggle-address-48bit.tltest.ini",
+      "chisn_latency_cycles": 80,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=112",
+        "+pf_start=1400",
+        "+pf_interval=14",
+        "+pf_source_sweep",
+        "+pf_base=0000ff810000"
+      ],
+      "l2sn_only": true
+    },
+    {
+      "name": "reserved-data-1733",
+      "mode": "trace",
+      "trace": "traces/reserved-mshr-address-data-toggle.ops",
+      "ini": "configs/reserved-data-1733.tltest.ini",
+      "chisnp": "traces/reserved-mshr-address-data-toggle.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "reserved-data-1701",
+      "mode": "trace",
+      "trace": "traces/reserved-mshr-address-data-toggle.ops",
+      "ini": "configs/reserved-data-1701.tltest.ini",
+      "chisnp": "traces/reserved-mshr-address-data-toggle.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-snoop-variants-ids",
+      "mode": "trace",
+      "trace": "traces/mshr-high-snoop-variants.ops",
+      "ini": "configs/mshr-high-snoop-variants.tltest.ini",
+      "chisnp": "traces/mshr-high-snoop-variants.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true,
+      "chisn": {
+        "id_toggle": true
+      }
+    },
+    {
+      "name": "cache-fuzz-3100",
+      "mode": "fuzz",
+      "ini": "configs/coverage/cache-fuzz-3100.tltest.ini",
+      "chisn_latency_cycles": 8,
+      "chisn": {
+        "id_toggle": true,
+        "split_read": false,
+        "clean_read_uc": false,
+        "retry": true
+      }
+    },
+    {
+      "name": "cache-fuzz-3110",
+      "mode": "fuzz",
+      "ini": "configs/coverage/cache-fuzz-3110.tltest.ini",
+      "chisn_latency_cycles": 64,
+      "chisn": {
+        "id_toggle": true,
+        "split_read": true,
+        "clean_read_uc": true,
+        "retry": true
+      }
+    },
+    {
+      "name": "cache-fuzz-3105",
+      "mode": "fuzz",
+      "ini": "configs/coverage/cache-fuzz-3105.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "chisn": {
+        "id_toggle": true,
+        "split_read": true,
+        "clean_read_uc": true,
+        "retry": true
+      }
+    },
+    {
+      "name": "mmio-data-lane-toggle",
+      "mode": "trace",
+      "ini": "configs/mmio-toggle-48bit.tltest.ini",
+      "trace": "traces/mmio-data-lane-toggle.ops",
+      "chisn_latency_cycles": 512,
+      "chisn": {
+        "id_toggle": true
+      },
+      "l2sn_only": true
     }
   ]
 }

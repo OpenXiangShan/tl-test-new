@@ -47,7 +47,7 @@
 | **S5** | `MODULE: MSHR` | 1 Cond × 16 = 16 Inst-Cond | `MSHR.scala:542-550, 1116-1140`：`CBOClean` 发射 `mp_release` 前必先等待 L1 `ProbeAck(toB)`（或嵌套 `Release(TtoN)`），`SinkC` 处理逻辑已先将 `dirResult.meta.state` 从 `TRUNK(2)` 转为 `TIP(3)`，故 `mp_release` 中 `meta.state === TRUNK` 为防御性死分支。 |
 | **S6** | `INSTANCE: ...mshrCtl.mshrs_15` | 42 Basic Blocks (57 Line) + 152 Cond | `MSHRCtl.scala:110-113, 161-162`：`a_mshrFull = pipeReqCount + mshrCount >= 15` 阻塞 Channel A 入口，且 `mshrSelector` 为低位优先编码器；MainPipe 按序推进，Channel A 在 S1 被放行时必满足 `pipeReqCount + mshrCount <= 14`，到达 S3 分配时至多 14 个 MSHR 有效，数学上 **`mshrs_15` 永远只能分配给 Channel B (Snoop)**，其全部 Channel A 路径不可达。 |
 | **S7** | `MSHRCtl`、`CoupledL2`、`refillBuf`、`RequestBuffer` | 8 Line + 4 Cond | 由 S6（`mshrs_15` 仅服务 Snoop）直接推导的下游不可达链：<br>• `MSHRCtl.scala:166-169` / `MSHR.scala:276-281`：Snoop 永不发 `tasks.txreq` 或 `tasks.txrsp` (CompAck)，`w_15`/`w_31` 计数器（4 Line）不可达；<br>• `CoupledL2.scala:636-660`：`mshrPCrdQuerys(31)` 对应 `mshrs_15`，永不触发 TXREQ Retry，`w_33`（2 Line）不可达；<br>• `Slice.scala:191-195`：`refillBuf` 三个写口（`RXDAT`、`SinkC.NewDataNestC`、`MainPipe.PutBuffer`）均仅服务 Channel A，slot 15（2 Line + 3 Cond）不可达；<br>• `RequestBuffer.scala:191-201`：`dupMask_15` 要求 `mshrs_15.isAcqOrPrefetch=1`（1 Cond），不可达。 |
-| **S8** | `INSTANCE: ...mshrCtl.mshrs_14` | 1 Basic Block (6 Line) + 5 Cond | `RequestBuffer.scala:180-182`：`pfThrottleByMSHR = RegNext(PopCount(pipeStatusVec ++ mshrInfo) >= 13)` 节流 Hint Prefetch；MainPipe 单入口每拍至多进 1 个请求，仅在 `count=12` 后的 1 拍 `RegNext` 延迟窗口允许 1 个 Prefetch 滑入 `mshrs_13`，无法进入 `mshrs_14`。 |
+| **S8** | `INSTANCE: ...mshrCtl.mshrs_14` | 1 Basic Block (6 Line) + 2 Cond | 排除未命中的 SMS 请求来源条件，以及预取合并路径的 1 个基本块和 1 个条件。高位地址预取用例 `prefetch-tag-*` 在该实例覆盖 Stream、Stride 和 Berti。 |
 
 ### 3.2 编译期关闭特性（`l2sn_config_disabled.el`）
 
