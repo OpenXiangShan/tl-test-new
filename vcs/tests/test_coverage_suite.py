@@ -42,14 +42,14 @@ def event(stage, name):
         out.write(json.dumps({"stage": stage, "name": name, "time": time.monotonic()}) + "\n")
 
 
-def report(path, covered=4):
+def report(path, covered=4, totals=(10, 20, 30)):
     path.mkdir(parents=True, exist_ok=True)
     (path / "session.xml").write_text(
         '<session><scope type="top" name="top">'
-        '<metric name="Line" value="%s/10"/>'
-        '<metric name="Cond" value="%s/20"/>'
-        '<metric name="Toggle" value="%s/30"/>'
-        '</scope></session>' % (covered, covered, covered))
+        '<metric name="Line" value="%s/%s"/>'
+        '<metric name="Cond" value="%s/%s"/>'
+        '<metric name="Toggle" value="%s/%s"/>'
+        '</scope></session>' % (covered, totals[0], covered, totals[1], covered, totals[2]))
     (path / "dashboard.html").write_text("fake coverage report\n")
 
 
@@ -69,6 +69,13 @@ if args[0] == "vcs-coverage-merge":
     covered = int(os.environ.get("FAKE_MERGE_COVERED", str(min(8, 4 * len(names)))))
     report(coverage / "report_merged", covered)
     print("VCS merged coverage report:", coverage / "report_merged/dashboard.html")
+    if os.environ.get("TLTEST_VCS_EXCLUSIONS", "").strip():
+        excl_covered = int(os.environ.get("FAKE_EXCL_COVERED", str(covered)))
+        excl_totals = tuple(int(x) for x in os.environ.get("FAKE_EXCL_TOTALS", "8,16,24").split(","))
+        report(coverage / "report_merged_excluded", excl_covered, excl_totals)
+        if os.environ.get("FAKE_EXCL_WARNING"):
+            print(os.environ["FAKE_EXCL_WARNING"])
+        print("VCS merged coverage report (with exclusions):", coverage / "report_merged_excluded/dashboard.html")
     sys.exit(0)
 
 if args[0] not in ("vcs-coverage-case", "vcs-coverage-fuzz"):
@@ -643,6 +650,79 @@ while True:
         result = self.run_suite([self.job("counts", "counts")])
         self.assertNotEqual(0, result.returncode, result.stdout)
         self.assertFalse((self.root / "merged-names.json").exists())
+
+    def test_exclusions_manifest_produces_dual_reports_and_summary(self):
+        excl_dir = self.root / "vcs/config/exclusions"
+        excl_dir.mkdir(parents=True)
+        (excl_dir / "a.el").write_text("MODULE: Foo\n")
+        (excl_dir / "b.el").write_text("MODULE: Bar\n")
+        (excl_dir / "all.list").write_text(
+            "vcs/config/exclusions/a.el\nvcs/config/exclusions/b.el\n")
+        result = self.run_suite(
+            [self.job("normal"), self.job("pressure", "backpressure")],
+            env={"TLTEST_VCS_EXCLUSIONS": "vcs/config/exclusions/all.list"})
+        self.assertEqual(0, result.returncode, result.stdout)
+        summary = self.result_json()
+        self.assertEqual("passed", summary["status"])
+        self.assertEqual(10, summary["coverage"]["Line"]["total"])
+        self.assertEqual(8, summary["coverage_excluded"]["Line"]["total"])
+        self.assertEqual(8, summary["coverage_excluded"]["Line"]["covered"])
+        self.assertEqual(2, len(summary["exclusions"]["files"]))
+        self.assertEqual([], summary["merge"]["exclusion_warnings"])
+        summary_md = (self.output / "summary.md").read_text()
+        self.assertIn("## Merged coverage (with exclusions)", summary_md)
+        self.assertIn("report_merged_excluded/dashboard.html", summary_md)
+        self.assertIn("With exclusions:", result.stdout)
+
+    def test_exclusions_warnings_are_recorded_in_summary(self):
+        excl = self.root / "vcs/config/exclusions/only.el"
+        excl.parent.mkdir(parents=True)
+        excl.write_text("MODULE: Foo\n")
+        warning = "Warning-[UCAPI-EL-ILLEGAL] excluded object is already covered"
+        result = self.run_suite(
+            [self.job("good")],
+            env={"TLTEST_VCS_EXCLUSIONS": "vcs/config/exclusions/only.el",
+                 "FAKE_EXCL_WARNING": warning})
+        self.assertEqual(0, result.returncode, result.stdout)
+        summary = self.result_json()
+        self.assertEqual([warning], summary["merge"]["exclusion_warnings"])
+        self.assertIn(warning, (self.output / "summary.md").read_text())
+
+    def test_missing_or_empty_exclusions_fail_preflight(self):
+        excl_dir = self.root / "vcs/config/exclusions"
+        excl_dir.mkdir(parents=True)
+        (excl_dir / "empty.list").write_text("# comment only\n\n")
+        (excl_dir / "broken.list").write_text("vcs/config/exclusions/absent.el\n")
+        for spec in ("vcs/config/exclusions/absent.el",
+                     "vcs/config/exclusions/empty.list",
+                     "vcs/config/exclusions/broken.list"):
+            with self.subTest(spec=spec):
+                result = self.run_suite([self.job("good")], env={"TLTEST_VCS_EXCLUSIONS": spec})
+                self.assertEqual(2, result.returncode, result.stdout)
+                self.assert_no_launch()
+                self.assertFalse(self.output.exists())
+
+    def test_excluded_coverage_rejects_inflated_denominator_or_dropped_hits(self):
+        excl = self.root / "vcs/config/exclusions/only.el"
+        excl.parent.mkdir(parents=True)
+        excl.write_text("MODULE: Foo\n")
+        result = self.run_suite(
+            [self.job("good")],
+            env={"TLTEST_VCS_EXCLUSIONS": "vcs/config/exclusions/only.el",
+                 "FAKE_EXCL_TOTALS": "12,20,30"})
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        self.assertEqual("failed", self.result_json()["merge"]["status"])
+
+    def test_excluded_coverage_rejects_changed_covered_count(self):
+        excl = self.root / "vcs/config/exclusions/only.el"
+        excl.parent.mkdir(parents=True)
+        excl.write_text("MODULE: Foo\n")
+        result = self.run_suite(
+            [self.job("good")],
+            env={"TLTEST_VCS_EXCLUSIONS": "vcs/config/exclusions/only.el",
+                 "FAKE_EXCL_COVERED": "3"})
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        self.assertEqual("failed", self.result_json()["merge"]["status"])
 
 
 class ChiSnCountsTest(unittest.TestCase):

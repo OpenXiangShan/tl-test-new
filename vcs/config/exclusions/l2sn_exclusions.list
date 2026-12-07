@@ -1,0 +1,3 @@
+vcs/config/exclusions/l2sn_structural.el
+vcs/config/exclusions/l2sn_config_disabled.el
+vcs/config/exclusions/l2sn_toggle.el

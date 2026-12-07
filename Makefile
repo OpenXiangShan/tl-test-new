@@ -518,11 +518,13 @@ vcs-l2sn-setup:
 # Reuse the standard coverage-suite runner with the L2SN DUT/testbench and an
 # isolated simulator cache. Invoke through run_vcs_remote.sh from a client host.
 L2SN_REBUILD ?= 0
+L2SN_EXCLUSIONS ?= vcs/config/exclusions/l2sn_exclusions.list
 vcs-l2sn-coverage-suite: export TLTEST_VCS_TB := $(CURDIR)/vcs/tb/vcs_tb_l2sn.sv
 vcs-l2sn-coverage-suite: export TLTEST_RTL_DIR := $(CURDIR)/dut/XSCache/build/l2sn
 vcs-l2sn-coverage-suite: export TLTEST_VCS_EXTRA_DPI_LIBS := $(CURDIR)/build_vcs/dpi/libchisn_dpi.so
 vcs-l2sn-coverage-suite: export TLTEST_VCS_BUILD_DIR := $(CURDIR)/build_vcs/l2sn
 vcs-l2sn-coverage-suite: export TLTEST_VCS_REBUILD := $(L2SN_REBUILD)
+vcs-l2sn-coverage-suite: export TLTEST_VCS_EXCLUSIONS := $(L2SN_EXCLUSIONS)
 vcs-l2sn-coverage-suite:
 	bash ./vcs/scripts/build_chisn_dpi.sh
 	$(MAKE) vcs-coverage-suite

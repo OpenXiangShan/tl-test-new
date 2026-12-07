@@ -121,8 +121,12 @@ build_vcs/suites/<套件名>/<UTC时间>-<唯一标识>/
   coverage/vdb/<运行名>.vdb
   coverage/reports/<运行名>/          # 各项 HTML / session.xml
   coverage/quarantine/               # 失败或无效项的 VDB
-  coverage/report_merged/             # 本套件通过项的合并报告
+  coverage/merged.vdb                # 启用排除时缓存的合并 VDB
+  coverage/report_merged/            # 本套件通过项的原始合并报告
+  coverage/report_merged_excluded/   # 启用 TLTEST_VCS_EXCLUSIONS 时的排除后合并报告
 ```
+
+`vcs-l2sn-coverage-suite` 默认启用 `L2SN_EXCLUSIONS=vcs/config/exclusions/l2sn_exclusions.list`（导出为 `TLTEST_VCS_EXCLUSIONS`），在保留原始 `report_merged` 及原有分母/并集校验的基础上，自动以 `-excl_strict` 生成 `report_merged_excluded` 并在 `summary.md`/`summary.json` 中双口径展示（详见 [EXCLUSIONS.md](EXCLUSIONS.md)）。可通过 `L2SN_EXCLUSIONS=` 关闭或替换为自定义 `.el`/`.list` 文件；`vcs-coverage-suite`（openLLC 模式）不受影响。
 
 可以指定新输出目录：
 

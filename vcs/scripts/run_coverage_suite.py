@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*\Z')
 FAILURE = re.compile(r'Fatal:|Assertion failed|assertion failure|Data mismatch|tl-test-new-FATAL|\bFAILED\b', re.I)
+EXCLUSION_WARNING = re.compile(r'Warning-\[(?:UCAPI-EL-|URG-EL|URG-BL)|excl_strict|already covered', re.I)
 METRICS = ('Line', 'Cond', 'Toggle')
 CHISN_MODES = {
     "nderr_makeunique_once": "TLTEST_CHISN_NDERR_MAKEUNIQUE_ONCE",
@@ -35,6 +36,50 @@ TERMINATE_GRACE_SECONDS = 10
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def resolve_exclusions(spec, root=None):
+    """Resolve TLTEST_VCS_EXCLUSIONS (.el files or .list manifests) to unique absolute paths."""
+    spec = (spec or '').strip()
+    if not spec:
+        return []
+    root = Path(root or PROJECT_ROOT).resolve()
+    resolved, seen = [], set()
+
+    def add_el(path_str, source=None):
+        target = Path(path_str)
+        if not target.is_absolute():
+            target = root / target
+        target = target.resolve()
+        if not target.is_file():
+            origin = ' listed in {}'.format(source) if source else ''
+            raise ValueError('exclusion file{} not found: {}'.format(origin, target))
+        if target not in seen:
+            seen.add(target)
+            resolved.append(target)
+
+    for token in spec.split():
+        target = Path(token)
+        if not target.is_absolute():
+            target = root / target
+        target = target.resolve()
+        if not target.is_file():
+            raise ValueError('exclusion file not found: ' + str(target))
+        if target.suffix == '.el':
+            add_el(target)
+        else:
+            for raw_line in target.read_text().splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith('#'):
+                    continue
+                add_el(line, source=target)
+    if not resolved:
+        raise ValueError('TLTEST_VCS_EXCLUSIONS resolved to no .el files: ' + spec)
+    return resolved
+
+
+def extract_exclusion_warnings(log_text):
+    return [line.strip() for line in log_text.splitlines() if EXCLUSION_WARNING.search(line)]
 
 
 def read_ini(path):
@@ -317,8 +362,21 @@ def write_summary(output, summary):
     rows += ['', '## Merged coverage', '']
     for key in METRICS:
         rows.append('- {}: {}'.format(key, format_metric((summary.get('coverage') or {}).get(key))))
+    if summary.get('exclusions'):
+        rows += ['', '## Merged coverage (with exclusions)', '']
+        for key in METRICS:
+            rows.append('- {}: {}'.format(key, format_metric((summary.get('coverage_excluded') or {}).get(key))))
+        rows += ['', 'Exclusions: `{}` ({} files)'.format(
+            summary['exclusions']['spec'], len(summary['exclusions']['files']))]
+        warnings = summary['merge'].get('exclusion_warnings') or []
+        if warnings:
+            rows.append('Exclusion warnings: {}'.format(len(warnings)))
+            rows.extend('- {}'.format(warning) for warning in warnings)
     rows += ['', 'Merge: ' + summary['merge']['status'], '',
-             'HTML report: `coverage/report_merged/dashboard.html`', '', '## Failures', '']
+             'HTML report: `coverage/report_merged/dashboard.html`']
+    if summary.get('exclusions'):
+        rows.append('Excluded HTML report: `coverage/report_merged_excluded/dashboard.html`')
+    rows += ['', '## Failures', '']
     rows.extend('- {}: {}'.format(job['name'], job['error']) for job in summary['jobs'] if job.get('error'))
     if summary['preparation'].get('error'):
         rows.append('- Preparation: ' + summary['preparation']['error'])
@@ -416,13 +474,20 @@ def run_job(spec, base_env, coverage_dir, run_root, output):
 def run_suite(suite, output, parallelism=128):
     if type(parallelism) is not int or parallelism <= 0:
         raise ValueError('parallelism must be a positive integer')
+    base_env = os.environ.copy()
+    exclusion_spec = base_env.get('TLTEST_VCS_EXCLUSIONS', '').strip()
+    exclusion_files = resolve_exclusions(exclusion_spec)
+    exclusions_info = dict(
+        spec=exclusion_spec,
+        files=[str(p) for p in exclusion_files],
+        sha256={str(p): sha256(p) for p in exclusion_files},
+    ) if exclusion_files else None
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=False)
     (output / 'launch').mkdir()
     (output / 'suite.json').write_text(json.dumps(suite, ensure_ascii=False, indent=2) + '\n')
     coverage_dir = output / 'coverage'
     run_root = output / 'run/vcs_run'
-    base_env = os.environ.copy()
     for key in ('TLTEST_VCS_TRACE', 'TLTEST_VCS_INI', 'TLTEST_VCS_RUN_ARGS', 'TLTEST_VCS_TIMEOUT'):
         base_env.pop(key, None)
     base_env.update(TLTEST_VCS_COVERAGE_DIR=str(coverage_dir), TLTEST_VCS_RUN_ROOT=str(run_root))
@@ -431,6 +496,9 @@ def run_suite(suite, output, parallelism=128):
     summary = dict(suite=suite['name'], status='running', output=str(output), parallelism=parallelism,
                    jobs=[dict(spec, status='pending', error=None) for spec in active_jobs],
                    coverage=None, preparation=dict(status='running'), merge=dict(status='pending'))
+    if exclusions_info:
+        summary['exclusions'] = exclusions_info
+        summary['coverage_excluded'] = None
     print('Suite output: ' + str(output), flush=True)
     print('Parallel jobs: {}'.format(parallelism), flush=True)
     if skipped_l2sn:
@@ -512,7 +580,20 @@ def run_suite(suite, output, parallelism=128):
                 individual = [job['coverage'][key]['covered'] for job in passing]
                 if not max(individual) <= merged[key]['covered'] <= min(totals[key], sum(individual)):
                     raise ValueError('merged ' + key + ' coverage is not a valid union of passing runs')
-            summary.update(coverage=merged, merge=dict(status='passed', inputs=[str(p) for p in sorted(expected)], log=str(merge_log)))
+            merge_info = dict(status='passed', inputs=[str(p) for p in sorted(expected)], log=str(merge_log))
+            if exclusion_files:
+                if any(sha256(p) != exclusions_info['sha256'][str(p)] for p in exclusion_files):
+                    raise ValueError('exclusion files changed during suite execution')
+                excluded = read_coverage(coverage_dir / 'report_merged_excluded')
+                for key in METRICS:
+                    if excluded[key]['total'] > merged[key]['total']:
+                        raise ValueError('excluded ' + key + ' denominator exceeds raw merged denominator')
+                    if excluded[key]['covered'] != merged[key]['covered']:
+                        raise ValueError('excluded ' + key + ' covered count differs from raw merged count')
+                merge_info['excluded_report'] = str(coverage_dir / 'report_merged_excluded')
+                merge_info['exclusion_warnings'] = extract_exclusion_warnings(merge_log.read_text(errors='replace'))
+                summary['coverage_excluded'] = excluded
+            summary.update(coverage=merged, merge=merge_info)
         except (ValueError, OSError, ET.ParseError) as exc:
             summary['merge'] = dict(status='failed', error=str(exc), log=str(merge_log))
     else:
@@ -522,6 +603,13 @@ def run_suite(suite, output, parallelism=128):
     print('Suite {}: {}/{} jobs passed'.format(summary['status'], len(passing), len(summary['jobs'])), flush=True)
     for key in METRICS:
         print('  {}: {}'.format(key, format_metric((summary.get('coverage') or {}).get(key))), flush=True)
+    if summary.get('coverage_excluded'):
+        print('With exclusions:', flush=True)
+        for key in METRICS:
+            print('  {}: {}'.format(key, format_metric(summary['coverage_excluded'].get(key))), flush=True)
+        warnings = summary['merge'].get('exclusion_warnings') or []
+        if warnings:
+            print('  Exclusion warnings: {} (see {})'.format(len(warnings), summary['merge']['log']), flush=True)
     print('Summary: ' + str(output / 'summary.md'), flush=True)
     return summary
 
@@ -547,6 +635,9 @@ def main(argv=None):
     try:
         suite = load_suite(args.suite)
         suite['parallelism'] = args.jobs
+        exclusion_files = resolve_exclusions(os.environ.get('TLTEST_VCS_EXCLUSIONS', ''))
+        if exclusion_files:
+            suite['exclusions'] = [str(p) for p in exclusion_files]
         if args.dry_run:
             print(json.dumps(suite, ensure_ascii=False, indent=2))
             return 0

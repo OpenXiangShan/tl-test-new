@@ -28,6 +28,10 @@
 # TLTEST_VCS_RUN_ROOT overrides the simulation directory prefix (each named run
 # uses <prefix>_<name>). Defaults retain the existing build_vcs and run layout.
 # TLTEST_VCS_TIMEOUT optionally limits the simulator runtime in positive seconds.
+# TLTEST_VCS_EXCLUSIONS optionally lists one or more .el files or .list
+# manifests (relative to the project root) applied as a second strict URG pass
+# during coverage-merge, producing coverage/report_merged_excluded/ alongside
+# the raw coverage/report_merged/.
 #
 # TLTEST_CLOGB_DISABLE=1 bypasses the CLog.B record pipeline (per-record
 # heap alloc + queue + file I/O dominate wall time on transaction-heavy
@@ -95,6 +99,46 @@ require_rtl() {
   if [[ ! -f "$rtl_dir/TestTop.sv" || ! -f "$rtl_dir/filelist.f" ]]; then
     echo "error: generated RTL is missing at $rtl_dir; run" >&2
     echo "       'make -C dut/XSCache test-top-matrix NUM_CORE=1 NUM_SLICE=1' first" >&2
+    exit 2
+  fi
+}
+
+# Resolve TLTEST_VCS_EXCLUSIONS into `-elfile <abs-path>` arguments stored in
+# the caller's el_args array. Accepts space-separated .el files or .list
+# manifests (one .el path per line, blank lines and '#' comments ignored).
+resolve_exclusion_args() {
+  local spec=${TLTEST_VCS_EXCLUSIONS:-}
+  local -a tokens=()
+  local token abs_token line abs_line
+  el_args=()
+  [[ -n "${spec// }" ]] || return 0
+  read -r -a tokens <<< "$spec"
+  for token in "${tokens[@]}"; do
+    abs_token="$token"
+    [[ "$abs_token" == /* ]] || abs_token="$project_root/$abs_token"
+    if [[ ! -f "$abs_token" ]]; then
+      echo "error: exclusion file not found: $abs_token" >&2
+      exit 2
+    fi
+    if [[ "$abs_token" == *.el ]]; then
+      el_args+=(-elfile "$abs_token")
+    else
+      while IFS= read -r line || [[ -n "$line" ]]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        line=${line%"${line##*[![:space:]]}"}
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        abs_line="$line"
+        [[ "$abs_line" == /* ]] || abs_line="$project_root/$abs_line"
+        if [[ ! -f "$abs_line" ]]; then
+          echo "error: exclusion file listed in $abs_token not found: $abs_line" >&2
+          exit 2
+        fi
+        el_args+=(-elfile "$abs_line")
+      done < "$abs_token"
+    fi
+  done
+  if ((${#el_args[@]} == 0)); then
+    echo "error: TLTEST_VCS_EXCLUSIONS resolved to no .el files: $spec" >&2
     exit 2
   fi
 }
@@ -382,9 +426,21 @@ case "$mode" in
       echo "error: no vdbs under $coverage_output_dir/vdb; run 'coverage <trace>' first" >&2
       exit 2
     fi
+    el_args=()
+    resolve_exclusion_args
     echo "Merging ${#vdbs[@]} vdbs: ${vdbs[*]}"
-    urg -dir "${vdbs[@]}" -hier "$coverage_hier" -report "$coverage_output_dir/report_merged"
-    echo "VCS merged coverage report: $coverage_output_dir/report_merged/dashboard.html"
+    if ((${#el_args[@]})); then
+      rm -rf "$coverage_output_dir/merged.vdb"
+      urg -dir "${vdbs[@]}" -dbname "$coverage_output_dir/merged.vdb" -hier "$coverage_hier" \
+        -report "$coverage_output_dir/report_merged"
+      echo "VCS merged coverage report: $coverage_output_dir/report_merged/dashboard.html"
+      urg -dir "$coverage_output_dir/merged.vdb" -hier "$coverage_hier" \
+        "${el_args[@]}" -excl_strict -report "$coverage_output_dir/report_merged_excluded"
+      echo "VCS merged coverage report (with exclusions): $coverage_output_dir/report_merged_excluded/dashboard.html"
+    else
+      urg -dir "${vdbs[@]}" -hier "$coverage_hier" -report "$coverage_output_dir/report_merged"
+      echo "VCS merged coverage report: $coverage_output_dir/report_merged/dashboard.html"
+    fi
     ;;
   *)
     echo "usage: $0 {build|run|coverage-prepare|coverage [trace]|coverage-fuzz [name] [ini]|coverage-case <name> <ini> <trace>|coverage-merge}" >&2
