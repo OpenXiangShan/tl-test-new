@@ -28,7 +28,7 @@
    - 经 `eda01` 上 `urg Q-2020.03-SP2` 实测验证：省略 `CHECKSUM:` 后，URG 会按对象级签名（`Block` 语句签名、`Condition` 表达式签名、`Toggle` 信号声明签名）自动匹配。
    - **效果**：在模块其他位置增删代码导致行号、模块校验和、甚至 Block/Condition ID 整体偏移时，只要被排除语句/表达式自身未改名，`.el` 文件**无需修改即可继续生效**；`l2sn_toggle.el` 与 `MODULE:` 级规则天然免疫任何行号变动。
 2. **强制搭配 `urg -excl_strict` 作为安全护栏**
-   - 加载 `.el` 时始终加 `-excl_strict`。一旦 RTL 修改让原本不可达的分支变成可达且被测试覆盖，URG 会立即报警并拒绝排除，杜绝“静默误屏蔽”。
+   - 加载默认清单时使用 `-excl_strict`。如果 RTL 修改让已有排除规则命中测试覆盖的项，URG 会报警并保留这些命中。
 3. **语义规则自动刷新（应对 firtool 匿名线重命名）**
    - 若 Chisel 改动导致 `firtool` 重命名匿名中间信号（如 `_GEN_48`、`_w_beatSel_T_60`、`w_15`），无需手工编辑 `.el`，只需对新 VDB 运行一次 [gen_coverage_exclusions.py](../scripts/gen_coverage_exclusions.py)，即可按语义规则（模块名 + 信号名模式 + 证明约束）在数秒内重新生成并校验全部 `.el` 文件。
 

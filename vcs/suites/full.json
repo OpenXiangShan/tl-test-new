@@ -1326,6 +1326,16 @@
         "id_toggle": true
       },
       "l2sn_only": true
+    },
+    {
+      "name": "mmio-subword-fuzz",
+      "mode": "fuzz",
+      "ini": "configs/coverage/mmio-subword-fuzz.tltest.ini",
+      "chisn_latency_cycles": 128,
+      "chisn": {
+        "id_toggle": true
+      },
+      "l2sn_only": true
     }
   ]
 }
