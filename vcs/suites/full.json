@@ -1160,6 +1160,20 @@
         }
       },
       "l2sn_only": true
+    },
+    {
+      "name": "nested-window-mshr67",
+      "mode": "trace",
+      "trace": "traces/nested-window-mshr67.ops",
+      "ini": "configs/directed3-base.tltest.ini"
+    },
+    {
+      "name": "mshr-nested-slot-closure",
+      "mode": "trace",
+      "trace": "traces/mshr-nested-slot-closure.ops",
+      "ini": "configs/cmo-cache-state-matrix.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
     }
   ]
 }
