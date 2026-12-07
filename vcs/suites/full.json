@@ -1174,6 +1174,40 @@
       "ini": "configs/cmo-cache-state-matrix.tltest.ini",
       "chisn_latency_cycles": 512,
       "l2sn_only": true
+    },
+    {
+      "name": "mshr-high-address-toggle",
+      "mode": "trace",
+      "trace": "traces/mshr-high-address-toggle.ops",
+      "ini": "configs/toggle-address-48bit.tltest.ini",
+      "chisn_latency_cycles": 512,
+      "chisn": {
+        "split_read": true,
+        "clean_read_uc": true,
+        "evict_comp_only": true
+      },
+      "chisn_expect": {
+        "evict_comp_only": {
+          "at_least": 33
+        }
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "grant-high-address-toggle",
+      "mode": "trace",
+      "trace": "traces/grant-high-address-toggle.ops",
+      "ini": "configs/grant-high-address-toggle.tltest.ini",
+      "l2sn_only": true
+    },
+    {
+      "name": "reserved-mshr-address-data-toggle",
+      "mode": "trace",
+      "trace": "traces/reserved-mshr-address-data-toggle.ops",
+      "ini": "configs/reserved-mshr-address-data-toggle.tltest.ini",
+      "chisnp": "traces/reserved-mshr-address-data-toggle.snp",
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
     }
   ]
 }
