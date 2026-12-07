@@ -475,6 +475,10 @@ def run_suite(suite, output, parallelism=128):
     if type(parallelism) is not int or parallelism <= 0:
         raise ValueError('parallelism must be a positive integer')
     base_env = os.environ.copy()
+    case_report_mode = base_env.get('TLTEST_VCS_CASE_REPORT_MODE', 'summary').strip() or 'summary'
+    if case_report_mode not in ('summary', 'full'):
+        raise ValueError("TLTEST_VCS_CASE_REPORT_MODE must be 'summary' or 'full'")
+    base_env['TLTEST_VCS_CASE_REPORT_MODE'] = case_report_mode
     exclusion_spec = base_env.get('TLTEST_VCS_EXCLUSIONS', '').strip()
     exclusion_files = resolve_exclusions(exclusion_spec)
     exclusions_info = dict(

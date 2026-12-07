@@ -724,6 +724,23 @@ while True:
         self.assertNotEqual(0, result.returncode, result.stdout)
         self.assertEqual("failed", self.result_json()["merge"]["status"])
 
+    def test_case_report_mode_defaults_to_summary_and_validates_override(self):
+        result = self.run_suite([self.job("good")])
+        self.assertEqual(0, result.returncode, result.stdout)
+        launch = next(c for c in self.calls() if c["args"][0] == "vcs-coverage-case")
+        self.assertEqual("summary", launch["env"].get("TLTEST_VCS_CASE_REPORT_MODE"))
+
+        self.output = self.root / "output-full"
+        result = self.run_suite([self.job("good")], env={"TLTEST_VCS_CASE_REPORT_MODE": "full"})
+        self.assertEqual(0, result.returncode, result.stdout)
+        launches = [c for c in self.calls() if c["args"][0] == "vcs-coverage-case"]
+        self.assertEqual("full", launches[-1]["env"].get("TLTEST_VCS_CASE_REPORT_MODE"))
+
+        self.output = self.root / "output-bad"
+        result = self.run_suite([self.job("good")], env={"TLTEST_VCS_CASE_REPORT_MODE": "invalid"})
+        self.assertEqual(2, result.returncode, result.stdout)
+        self.assertFalse(self.output.exists())
+
 
 class ChiSnCountsTest(unittest.TestCase):
     @classmethod

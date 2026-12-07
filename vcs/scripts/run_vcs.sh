@@ -32,6 +32,10 @@
 # manifests (relative to the project root) applied as a second strict URG pass
 # during coverage-merge, producing coverage/report_merged_excluded/ alongside
 # the raw coverage/report_merged/.
+# TLTEST_VCS_CASE_REPORT_MODE controls per-case URG report output: 'full'
+# (default for standalone runs, full HTML) or 'summary' (text summary without
+# modinfo.txt, keeping session.xml/dashboard.txt/hierarchy.txt/modlist.txt;
+# default for run_coverage_suite.py to avoid ~2 GB of per-job HTML per run).
 #
 # TLTEST_CLOGB_DISABLE=1 bypasses the CLog.B record pipeline (per-record
 # heap alloc + queue + file I/O dominate wall time on transaction-heavy
@@ -141,6 +145,27 @@ resolve_exclusion_args() {
     echo "error: TLTEST_VCS_EXCLUSIONS resolved to no .el files: $spec" >&2
     exit 2
   fi
+}
+
+generate_case_report() {
+  local vdb=$1
+  local report_dir=$2
+  local report_mode=${TLTEST_VCS_CASE_REPORT_MODE:-full}
+  case "$report_mode" in
+    full)
+      urg -dir "$vdb" -hier "$coverage_hier" -report "$report_dir"
+      echo "VCS coverage report: $report_dir/dashboard.html"
+      ;;
+    summary)
+      urg -dir "$vdb" -hier "$coverage_hier" -format text -report "$report_dir"
+      rm -f "$report_dir/modinfo.txt"
+      echo "VCS coverage report (summary): $report_dir/dashboard.txt"
+      ;;
+    *)
+      echo "error: TLTEST_VCS_CASE_REPORT_MODE must be 'full' or 'summary' (got: $report_mode)" >&2
+      exit 2
+      ;;
+  esac
 }
 
 # Blackbox / behavioral models that live next to the generated RTL but are not
@@ -374,8 +399,7 @@ case "$mode" in
     cp -r "$build_dir/template.vdb" "$coverage_vdb"
     run_simv "$(cd "$build_dir" && pwd)/simv" "$coverage_vdb" "$trace_path" "$trace_name"
     cp "${run_root}_$trace_name/simv.log" "$coverage_output_dir/logs/$trace_name.log"
-    urg -dir "$coverage_vdb" -hier "$coverage_hier" -report "$coverage_output_dir/reports/$trace_name"
-    echo "VCS coverage report: $coverage_output_dir/reports/$trace_name/dashboard.html"
+    generate_case_report "$coverage_vdb" "$coverage_output_dir/reports/$trace_name"
     echo "Merge everything later with: $0 coverage-merge"
     ;;
   coverage-fuzz|coverage-case)
@@ -416,8 +440,7 @@ case "$mode" in
     cp -r "$build_dir/template.vdb" "$coverage_vdb"
     run_simv "$(cd "$build_dir" && pwd)/simv" "$coverage_vdb" "$trace_path" "$run_name"
     cp "${run_root}_$run_name/simv.log" "$coverage_output_dir/logs/$run_name.log"
-    urg -dir "$coverage_vdb" -hier "$coverage_hier" -report "$coverage_output_dir/reports/$run_name"
-    echo "VCS coverage report: $coverage_output_dir/reports/$run_name/dashboard.html"
+    generate_case_report "$coverage_vdb" "$coverage_output_dir/reports/$run_name"
     echo "Merge everything later with: $0 coverage-merge"
     ;;
   coverage-merge)

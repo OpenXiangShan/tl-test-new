@@ -119,7 +119,7 @@ build_vcs/suites/<套件名>/<UTC时间>-<唯一标识>/
     tltest.ini                       # 实际使用的配置
     simv.log
   coverage/vdb/<运行名>.vdb
-  coverage/reports/<运行名>/          # 各项 HTML / session.xml
+  coverage/reports/<运行名>/          # 各项精简文本摘要与 session.xml（设 TLTEST_VCS_CASE_REPORT_MODE=full 可输出完整 HTML）
   coverage/quarantine/               # 失败或无效项的 VDB
   coverage/merged.vdb                # 启用排除时缓存的合并 VDB
   coverage/report_merged/            # 本套件通过项的原始合并报告
