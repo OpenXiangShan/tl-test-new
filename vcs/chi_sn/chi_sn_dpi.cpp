@@ -80,6 +80,7 @@ class Runner {
     core_.set_split_read_response(read_bool_env("TLTEST_CHISN_SPLIT_READ"));
     core_.set_clean_read_unique(read_bool_env("TLTEST_CHISN_CLEAN_READ_UC"));
     core_.set_evict_comp_only(read_bool_env("TLTEST_CHISN_EVICT_COMP_ONLY"));
+    core_.set_id_toggle(read_bool_env("TLTEST_CHISN_ID_TOGGLE"));
 
   }
 
@@ -104,6 +105,7 @@ class Runner {
         << " retry_acks=" << core_.retry_acks()
         << " credit_grants=" << core_.credit_grants()
         << " retry_reissues=" << core_.retry_reissues()
+        << " dct_forwards=" << core_.dct_forwards()
         << " retry_pending=" << (core_.retry_drained() ? 0 : 1);
     return out.str();
   }
@@ -131,7 +133,11 @@ class Runner {
              svLogic* rx_snp_valid, svLogicVecVal* rx_snp_opcode,
              svLogicVecVal* rx_snp_txn, svLogicVecVal* rx_snp_srcid,
              svLogicVecVal* rx_snp_addr, svLogic* rx_snp_ret, svLogicVecVal* rx_rsp_srcid,
-             svLogicVecVal* rx_rsp_pcrdtype, svLogicVecVal* rx_rsp_resperr) {
+             svLogicVecVal* rx_rsp_pcrdtype, svLogicVecVal* rx_rsp_resperr,
+             svLogicVecVal* rx_snp_fwdnid, svLogicVecVal* rx_snp_fwdtxnid,
+             svLogic* rx_snp_tracetag, svLogic* rx_rsp_tracetag,
+             svLogicVecVal* rx_dat_srcid, svLogicVecVal* rx_dat_homenid,
+             svLogicVecVal* rx_dat_dbid, svLogic* rx_dat_tracetag) {
     // Release every scheduled snoop whose due cycle has come (issue_snoop
     // presents the flit immediately when the SNP slot is free).
     if (!snoop_schedule_.empty()) {
@@ -170,6 +176,7 @@ class Runner {
       put_vector(rx_rsp_srcid, 1, &rsp.src_id, 1);
       put_vector(rx_rsp_pcrdtype, 1, &rsp.pcrd_type, 1);
       put_vector(rx_rsp_resperr, 1, &rsp.resp_err, 1);
+      put_scalar(rx_rsp_tracetag, rsp.trace_tag);
     } else {
       put_vector(rx_rsp_opcode, 1, nullptr, 0);
       put_vector(rx_rsp_txn, 1, nullptr, 0);
@@ -178,6 +185,7 @@ class Runner {
       put_vector(rx_rsp_srcid, 1, nullptr, 0);
       put_vector(rx_rsp_pcrdtype, 1, nullptr, 0);
       put_vector(rx_rsp_resperr, 1, nullptr, 0);
+      put_scalar(rx_rsp_tracetag, false);
     }
 
     const bool dat_valid = core_.dat_out_valid();
@@ -215,6 +223,10 @@ class Runner {
         }
       }
       put_vector(rx_dat_check, 1, &data_check, 1);
+      put_vector(rx_dat_srcid, 1, &dat.src_id, 1);
+      put_vector(rx_dat_homenid, 1, &dat.home_nid, 1);
+      put_vector(rx_dat_dbid, 1, &dat.db_id, 1);
+      put_scalar(rx_dat_tracetag, dat.trace_tag);
     } else {
       put_vector(rx_dat_opcode, 1, nullptr, 0);
       put_vector(rx_dat_txn, 1, nullptr, 0);
@@ -223,6 +235,10 @@ class Runner {
       put_vector(rx_dat_datasrc, 1, nullptr, 0);
       put_vector(rx_dat_data, 8, nullptr, 0);
       put_vector(rx_dat_check, 1, nullptr, 0);
+      put_vector(rx_dat_srcid, 1, nullptr, 0);
+      put_vector(rx_dat_homenid, 1, nullptr, 0);
+      put_vector(rx_dat_dbid, 1, nullptr, 0);
+      put_scalar(rx_dat_tracetag, false);
     }
 
     // RXSNP: the wire address drops the 3 low zero bits (RXSNP.scala
@@ -245,12 +261,18 @@ class Runner {
       put_vector(rx_snp_srcid, 1, &srcid, 1);
       put_vector(rx_snp_addr, 2, words, 2);
       put_scalar(rx_snp_ret, ret != 0);
+      put_vector(rx_snp_fwdnid, 1, &snp.fwd_nid, 1);
+      put_vector(rx_snp_fwdtxnid, 1, &snp.fwd_txn_id, 1);
+      put_scalar(rx_snp_tracetag, snp.trace_tag);
     } else {
       put_vector(rx_snp_opcode, 1, nullptr, 0);
       put_vector(rx_snp_txn, 1, nullptr, 0);
       put_vector(rx_snp_srcid, 1, nullptr, 0);
       put_vector(rx_snp_addr, 2, nullptr, 0);
       put_scalar(rx_snp_ret, false);
+      put_vector(rx_snp_fwdnid, 1, nullptr, 0);
+      put_vector(rx_snp_fwdtxnid, 1, nullptr, 0);
+      put_scalar(rx_snp_tracetag, false);
     }
   }
 
@@ -373,14 +395,21 @@ extern "C" void ChiSnDrive(
     svLogicVecVal* rx_snp_opcode, svLogicVecVal* rx_snp_txn,
     svLogicVecVal* rx_snp_srcid, svLogicVecVal* rx_snp_addr,
     svLogic* rx_snp_ret, svLogicVecVal* rx_rsp_srcid,
-             svLogicVecVal* rx_rsp_pcrdtype, svLogicVecVal* rx_rsp_resperr) {
+    svLogicVecVal* rx_rsp_pcrdtype, svLogicVecVal* rx_rsp_resperr,
+    svLogicVecVal* rx_snp_fwdnid, svLogicVecVal* rx_snp_fwdtxnid,
+    svLogic* rx_snp_tracetag, svLogic* rx_rsp_tracetag,
+    svLogicVecVal* rx_dat_srcid, svLogicVecVal* rx_dat_homenid,
+    svLogicVecVal* rx_dat_dbid, svLogic* rx_dat_tracetag) {
   runner.drive(tx_req_ready, tx_rsp_ready, tx_dat_ready, rx_rsp_valid,
                rx_rsp_opcode, rx_rsp_txn, rx_rsp_dbid, rx_rsp_resp,
                rx_dat_valid, rx_dat_opcode, rx_dat_txn, rx_dat_resp,
                rx_dat_dataid, rx_dat_datasrc,
                rx_dat_data, rx_dat_check, rx_snp_valid, rx_snp_opcode,
                rx_snp_txn, rx_snp_srcid, rx_snp_addr, rx_snp_ret,
-               rx_rsp_srcid, rx_rsp_pcrdtype, rx_rsp_resperr);
+               rx_rsp_srcid, rx_rsp_pcrdtype, rx_rsp_resperr,
+               rx_snp_fwdnid, rx_snp_fwdtxnid, rx_snp_tracetag,
+               rx_rsp_tracetag, rx_dat_srcid, rx_dat_homenid,
+               rx_dat_dbid, rx_dat_tracetag);
 }
 
 extern "C" void ChiSnObserve(

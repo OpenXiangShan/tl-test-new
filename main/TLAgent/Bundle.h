@@ -48,7 +48,7 @@ namespace tl_agent {
         Echo                echo;
         uint8_t             corrupt;
         uint8_t             matrix;
-        uint8_t             ameIndex;
+        uint64_t            ameIndex;
         uint8_t             needHint;
         paddr_t             vaddr;
         uint8_t             alias;

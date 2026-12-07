@@ -1,0 +1,9 @@
+# 48-bit address toggle on RXSNP (45-bit wire addr[47:3]) + DCT with id_toggle.
+120 0 11 0
+160 ffffffffffc0 11 1
+200 aaaaaaaaaac0 17 0
+240 555555555540 13 0
+280 ffff00000000 07 0
+320 0000ffffffc0 01 0
+360 800000000000 03 0
+400 000000000040 03 0

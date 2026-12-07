@@ -102,15 +102,26 @@ namespace tl_agent {
     MMIOGlobalStatus::MMIOGlobalStatus(const TLLocalConfig* tlcfg) noexcept
     {
         this->tlcfg = tlcfg;
-        this->dataSize = tlcfg->mmioEnd - tlcfg->mmioStart + 1;
-        this->data = new uint8_t[dataSize];
-
-        std::memset(this->data, 0, dataSize);
     }
 
-    MMIOGlobalStatus::~MMIOGlobalStatus() noexcept
+    MMIOGlobalStatus::~MMIOGlobalStatus() noexcept = default;
+
+    uint8_t& MMIOGlobalStatus::accessByte(uint64_t offset) noexcept
     {
-        delete[] this->data;
+        auto& page = pages[offset >> kPageShift];
+        if (!page) {
+            page = std::make_unique<std::array<uint8_t, kPageSize>>();
+            page->fill(0);
+        }
+        return (*page)[offset & kPageMask];
+    }
+
+    uint8_t MMIOGlobalStatus::readByte(uint64_t offset) const noexcept
+    {
+        auto it = pages.find(offset >> kPageShift);
+        if (it == pages.end() || !it->second)
+            return 0;
+        return (*it->second)[offset & kPageMask];
     }
 
     void MMIOGlobalStatus::setInflight(const TLLocalContext* ctx, paddr_t address)
@@ -171,7 +182,7 @@ namespace tl_agent {
         for (int i = 0; i < DATASIZE_MMIO; i++)
         {
             if (maskBits[i])
-                this->data[address - tlcfg->mmioStart + i] = data[i];
+                this->accessByte(address - tlcfg->mmioStart + i) = data[i];
         }
     }
 
@@ -183,11 +194,15 @@ namespace tl_agent {
 
         for (int i = 0; i < DATASIZE_MMIO; i++)
         {
-            if (maskBits[i] && this->data[address - tlcfg->mmioStart + i] != data[i])
+            const uint8_t expectedByte = this->readByte(address - tlcfg->mmioStart + i);
+            if (maskBits[i] && expectedByte != data[i])
             {
+                uint8_t expected[DATASIZE_MMIO];
+                for (int j = 0; j < DATASIZE_MMIO; j++)
+                    expected[j] = this->readByte(address - tlcfg->mmioStart + j);
                 details::data_dump_on_verify(
                     data,
-                    this->data + (address - tlcfg->mmioStart),
+                    expected,
                     size,
                     mask);
 

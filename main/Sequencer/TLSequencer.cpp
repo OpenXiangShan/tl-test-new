@@ -19,6 +19,7 @@
 TLSequencer::TLSequencer() noexcept
     : state             (State::NOT_INITIALIZED)
     , pmem              (nullptr)
+    , sparseMem         (nullptr)
     , globalBoard       (nullptr)
     , uncachedBoard     (nullptr)
     , config            ()
@@ -43,6 +44,7 @@ TLSequencer::~TLSequencer() noexcept
 {
     delete traceDispatcher;
     delete[] pmem;
+    delete sparseMem;
     delete[] fuzzers;
     delete[] agents;
     delete[] cAgents;
@@ -236,11 +238,18 @@ void TLSequencer::Initialize(const TLLocalConfig& cfg) noexcept
         l2ToL1Hint  = new L2ToL1HintPort*[total_c_agents];
 
         //
-        pmem        = new uint8_t       [cfg.memoryEnd - cfg.memoryStart];
-        // Fresh heap blocks are not guaranteed to be zeroed. Zero explicitly:
-        // scoreboard allocateZero checks and the final memory golden compare
-        // both rely on never-written addresses reading back 0.
-        std::memset(pmem, 0, cfg.memoryEnd - cfg.memoryStart);
+        const uint64_t memSize = cfg.memoryEnd - cfg.memoryStart;
+        if (memSize > (1ULL << 30)) {
+            pmem        = nullptr;
+            sparseMem   = new axi_agent::SparseMemory();
+        } else {
+            pmem        = new uint8_t       [memSize];
+            // Fresh heap blocks are not guaranteed to be zeroed. Zero explicitly:
+            // scoreboard allocateZero checks and the final memory golden compare
+            // both rely on never-written addresses reading back 0.
+            std::memset(pmem, 0, memSize);
+            sparseMem   = nullptr;
+        }
         memoryAXI   = new MemoryAXIPort*[cfg.memoryPortCount];
         memories    = new MemoryAgent*  [cfg.memoryPortCount];
 
@@ -286,7 +295,7 @@ void TLSequencer::Initialize(const TLLocalConfig& cfg) noexcept
         for (int i = 0; i < cfg.memoryPortCount; i++)
         {
             memoryAXI   [i] = new MemoryAXIPort;
-            memories    [i] = new MemoryAgent(&this->config, cfg.seed, &cycles, i, pmem);
+            memories    [i] = new MemoryAgent(&this->config, cfg.seed, &cycles, i, pmem, sparseMem);
             memories    [i]->connect(memoryAXI[i]);
 
             LogInfo("INIT", Append("TLSequencer::Initialize: ")
@@ -517,8 +526,8 @@ void TLSequencer::Finalize() noexcept
         // so no write is still in flight here. Exceptions from Finalize
         // cannot flip the simulator verdict, hence the log-only contract
         // (run_vcs.sh greps the MEMCHK line).
-        if (state == State::FINISHED && traceDispatcher)
-            traceDispatcher->final_memory_verify(pmem, config.memoryStart, config.memoryEnd);
+        if (state == State::FINISHED && traceDispatcher && memories && memories[0])
+            traceDispatcher->final_memory_verify(*memories[0], config.memoryStart, config.memoryEnd);
 
         Gravity::UnregisterListener<TLSystemFinishEvent>(
             Gravity::StringAppender("tltest.sequencer.finish:", uint64_t(this)).ToString());

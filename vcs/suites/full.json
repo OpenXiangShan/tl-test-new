@@ -1081,6 +1081,85 @@
         "+expect_merges=14"
       ],
       "l2sn_only": true
+    },
+    {
+      "name": "snoop-dct-fwd-sweep",
+      "mode": "trace",
+      "trace": "traces/snoop-dct-fwd-sweep.ops",
+      "ini": "configs/snoop-dct-fwd-sweep.tltest.ini",
+      "chisnp": "traces/snoop-dct-fwd-sweep.snp",
+      "chisn": {
+        "id_toggle": true
+      },
+      "chisn_expect": {
+        "dct_forwards": {
+          "at_least": 60
+        }
+      },
+      "chisn_latency_cycles": 512,
+      "l2sn_only": true
+    },
+    {
+      "name": "prefetch-pfsource-sweep",
+      "mode": "trace",
+      "trace": "traces/prefetch-pfsource-sweep.ops",
+      "ini": "configs/prefetch-pfsource-sweep.tltest.ini",
+      "chisn_latency_cycles": 80,
+      "run_args": [
+        "+vcd_start=0",
+        "+vcd_stop=0",
+        "+pf_count=112",
+        "+pf_start=1400",
+        "+pf_interval=14",
+        "+pf_source_sweep"
+      ],
+      "l2sn_only": true
+    },
+    {
+      "name": "toggle-address-48bit",
+      "mode": "trace",
+      "trace": "traces/toggle-address-48bit.ops",
+      "ini": "configs/toggle-address-48bit.tltest.ini",
+      "chisnp": "traces/toggle-address-48bit.snp",
+      "chisn": {
+        "id_toggle": true,
+        "split_read": true,
+        "evict_comp_only": true
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "mmio-toggle-48bit",
+      "mode": "trace",
+      "trace": "traces/mmio-toggle-48bit.ops",
+      "ini": "configs/mmio-toggle-48bit.tltest.ini",
+      "chisn_latency_cycles": 64,
+      "chisn": {
+        "id_toggle": true
+      },
+      "l2sn_only": true
+    },
+    {
+      "name": "retry-mmio-mixed-contention-id-toggle",
+      "mode": "trace",
+      "trace": "traces/directed3-mmio-mixed-contention.ops",
+      "ini": "configs/directed3-mmio-base.tltest.ini",
+      "chisn": {
+        "retry": true,
+        "id_toggle": true
+      },
+      "chisn_expect": {
+        "retry_acks": {
+          "at_least": 16
+        },
+        "credit_grants": {
+          "at_least": 16
+        },
+        "retry_reissues": {
+          "at_least": 16
+        }
+      },
+      "l2sn_only": true
     }
   ]
 }

@@ -36,7 +36,7 @@ module tltest_vcs_tb;
   import "DPI-C" function void TileLinkMatrixPullChannelAUser(
     input int device_id,
     output byte matrix,
-    output byte ameIndex);
+    output longint unsigned ameIndex);
   // Matrix data-return channel (matrixDataOut_*): a Decoupled 512-bit output
   // beside the TileLink channels.
   import "DPI-C" function void TileLinkMatrixPushChannelM(
@@ -439,8 +439,8 @@ module tltest_vcs_tb;
   logic [255:0] pu_data;
   logic         pu_corrupt;
   logic [63:0]  pu_sink;
-  byte          pu_matrix;
-  byte          pu_ameIndex;
+  byte             pu_matrix;
+  longint unsigned pu_ameIndex;
   byte          pu_m_ready;
 
   // MMIO pull holders (MMIOAgent A/D only). Match the DPI-C scalar types
@@ -566,7 +566,7 @@ module tltest_vcs_tb;
       p2_a_size    <= pu_size;
       TileLinkMatrixPullChannelAUser(DEV_MATRIX, pu_matrix, pu_ameIndex);
       p2_a_matrix   <= pu_matrix[1:0];
-      p2_a_ameIndex <= {56'b0, pu_ameIndex[7:0]};
+      p2_a_ameIndex <= pu_ameIndex;
 
       SvTileLinkPullChannelD(DEV_MATRIX, 1'b1, p2_d_ready);
       TileLinkMatrixPullChannelMReady(DEV_MATRIX, pu_m_ready);

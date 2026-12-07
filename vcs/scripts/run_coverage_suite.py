@@ -28,6 +28,7 @@ CHISN_MODES = {
     'split_read': 'TLTEST_CHISN_SPLIT_READ',
     'clean_read_uc': 'TLTEST_CHISN_CLEAN_READ_UC',
     'evict_comp_only': 'TLTEST_CHISN_EVICT_COMP_ONLY',
+    'id_toggle': 'TLTEST_CHISN_ID_TOGGLE',
 }
 TERMINATE_GRACE_SECONDS = 10
 
@@ -122,7 +123,7 @@ def load_suite(path, root=None):
             job['l2sn_only'] = True
         if 'chisn_expect' in entry:
             expectations = entry['chisn_expect']
-            allowed = {'split_reads', 'unique_clean_reads', 'evict_comp_only', 'retry_acks', 'credit_grants', 'retry_reissues'}
+            allowed = {'split_reads', 'unique_clean_reads', 'evict_comp_only', 'retry_acks', 'credit_grants', 'retry_reissues', 'dct_forwards'}
             if (not isinstance(expectations, dict) or not expectations or
                     set(expectations) - allowed or any(
                         not isinstance(rule, dict) or set(rule) != {'at_least'} or
@@ -345,7 +346,7 @@ def check_chisn_counts(log, expectations):
     if not final:
         raise ValueError('missing CHI SN final counters')
     counts = {key: int(value) for key, value in
-              re.findall(r'\b(split_reads|unique_clean_reads|evict_comp_only|retry_acks|credit_grants|retry_reissues|retry_pending)=(\d+)\b', final[-1])}
+              re.findall(r'\b(split_reads|unique_clean_reads|evict_comp_only|retry_acks|credit_grants|retry_reissues|dct_forwards|retry_pending)=(\d+)\b', final[-1])}
     if counts.get("retry_pending", 0):
         raise ValueError("CHI SN retry state did not drain")
     for key, rule in expectations.items():

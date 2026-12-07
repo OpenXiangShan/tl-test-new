@@ -32,7 +32,7 @@ module tltest_vcs_tb;
   import "DPI-C" function void TileLinkMatrixPullChannelAUser(
     input int device_id,
     output byte matrix,
-    output byte ameIndex);
+    output longint unsigned ameIndex);
   // Matrix data-return channel (matrixDataOut_*): a Decoupled 512-bit output
   // beside the TileLink channels.
   import "DPI-C" function void TileLinkMatrixPushChannelM(
@@ -71,7 +71,11 @@ module tltest_vcs_tb;
     output logic [11:0] rx_snp_txn, output logic [10:0] rx_snp_srcid,
     output logic [44:0] rx_snp_addr, output logic rx_snp_ret,
     output logic [10:0] rx_rsp_srcid, output logic [3:0] rx_rsp_pcrdtype,
-    output logic [1:0] rx_rsp_resperr
+    output logic [1:0] rx_rsp_resperr,
+    output logic [10:0] rx_snp_fwdnid, output logic [11:0] rx_snp_fwdtxnid,
+    output logic rx_snp_tracetag, output logic rx_rsp_tracetag,
+    output logic [10:0] rx_dat_srcid, output logic [10:0] rx_dat_homenid,
+    output logic [11:0] rx_dat_dbid, output logic rx_dat_tracetag
   );
   import "DPI-C" function void ChiSnObserve(
     input logic tx_req_valid, input logic [6:0] tx_req_opcode,
@@ -328,26 +332,26 @@ module tltest_vcs_tb;
   logic [11:0]     io_chi_0_rx_rsp_bits_dbID;
   logic  [3:0]      io_chi_0_rx_rsp_bits_pCrdType;
   wire  [1:0]      io_chi_0_rx_rsp_bits_tagOp;
-  wire             io_chi_0_rx_rsp_bits_traceTag;
+  logic            io_chi_0_rx_rsp_bits_traceTag;
   wire             io_chi_0_rx_dat_ready;
   logic            io_chi_0_rx_dat_valid;
   wire  [3:0]      io_chi_0_rx_dat_bits_qos;
   wire  [10:0]     io_chi_0_rx_dat_bits_tgtID;
-  wire  [10:0]     io_chi_0_rx_dat_bits_srcID;
+  logic [10:0]     io_chi_0_rx_dat_bits_srcID;
   logic [11:0]     io_chi_0_rx_dat_bits_txnID;
-  wire  [10:0]     io_chi_0_rx_dat_bits_homeNID;
+  logic [10:0]     io_chi_0_rx_dat_bits_homeNID;
   logic [3:0]      io_chi_0_rx_dat_bits_opcode;
   wire  [1:0]      io_chi_0_rx_dat_bits_respErr;
   logic [2:0]      io_chi_0_rx_dat_bits_resp;
   logic [3:0]      io_chi_0_rx_dat_bits_dataSource;
   wire  [2:0]      io_chi_0_rx_dat_bits_cBusy;
-  wire  [11:0]     io_chi_0_rx_dat_bits_dbID;
+  logic [11:0]     io_chi_0_rx_dat_bits_dbID;
   wire  [1:0]      io_chi_0_rx_dat_bits_ccID;
   logic [1:0]      io_chi_0_rx_dat_bits_dataID;
   wire  [1:0]      io_chi_0_rx_dat_bits_tagOp;
   wire  [7:0]      io_chi_0_rx_dat_bits_tag;
   wire  [1:0]      io_chi_0_rx_dat_bits_tu;
-  wire             io_chi_0_rx_dat_bits_traceTag;
+  logic            io_chi_0_rx_dat_bits_traceTag;
   wire  [3:0]      io_chi_0_rx_dat_bits_rsvdc;
   wire  [31:0]     io_chi_0_rx_dat_bits_be;
   logic [255:0]    io_chi_0_rx_dat_bits_data;
@@ -358,14 +362,14 @@ module tltest_vcs_tb;
   wire  [3:0]      io_chi_0_rx_snp_bits_qos;
   logic [10:0]     io_chi_0_rx_snp_bits_srcID;
   logic [11:0]     io_chi_0_rx_snp_bits_txnID;
-  wire  [10:0]     io_chi_0_rx_snp_bits_fwdNID;
-  wire  [11:0]     io_chi_0_rx_snp_bits_fwdTxnID;
+  logic [10:0]     io_chi_0_rx_snp_bits_fwdNID;
+  logic [11:0]     io_chi_0_rx_snp_bits_fwdTxnID;
   logic [4:0]      io_chi_0_rx_snp_bits_opcode;
   logic [44:0]     io_chi_0_rx_snp_bits_addr;
   wire             io_chi_0_rx_snp_bits_ns;
   wire             io_chi_0_rx_snp_bits_doNotGoToSD;
   logic            io_chi_0_rx_snp_bits_retToSrc;
-  wire             io_chi_0_rx_snp_bits_traceTag;
+  logic            io_chi_0_rx_snp_bits_traceTag;
   wire             io_chi_0_rx_snp_bits_mpam_perfMonGroup;
   wire  [8:0]      io_chi_0_rx_snp_bits_mpam_partID;
   wire             io_chi_0_rx_snp_bits_mpam_mpamNS;
@@ -380,28 +384,20 @@ module tltest_vcs_tb;
   assign io_chi_0_rx_rsp_bits_fwdState = '0;
   assign io_chi_0_rx_rsp_bits_cBusy = '0;
   assign io_chi_0_rx_rsp_bits_tagOp = '0;
-  assign io_chi_0_rx_rsp_bits_traceTag = '0;
   assign io_chi_0_rx_dat_bits_qos = '0;
   assign io_chi_0_rx_dat_bits_tgtID = '0;
-  assign io_chi_0_rx_dat_bits_srcID = '0;
-  assign io_chi_0_rx_dat_bits_homeNID = '0;
   assign io_chi_0_rx_dat_bits_respErr = '0;
   assign io_chi_0_rx_dat_bits_cBusy = '0;
-  assign io_chi_0_rx_dat_bits_dbID = '0;
   assign io_chi_0_rx_dat_bits_ccID = '0;
   assign io_chi_0_rx_dat_bits_tagOp = '0;
   assign io_chi_0_rx_dat_bits_tag = '0;
   assign io_chi_0_rx_dat_bits_tu = '0;
-  assign io_chi_0_rx_dat_bits_traceTag = '0;
   assign io_chi_0_rx_dat_bits_rsvdc = '0;
   assign io_chi_0_rx_dat_bits_be = '0;
   assign io_chi_0_rx_dat_bits_poison = '0;
   assign io_chi_0_rx_snp_bits_qos = '0;
-  assign io_chi_0_rx_snp_bits_fwdNID = '0;
-  assign io_chi_0_rx_snp_bits_fwdTxnID = '0;
   assign io_chi_0_rx_snp_bits_ns = '0;
   assign io_chi_0_rx_snp_bits_doNotGoToSD = '0;
-  assign io_chi_0_rx_snp_bits_traceTag = '0;
   assign io_chi_0_rx_snp_bits_mpam_perfMonGroup = '0;
   assign io_chi_0_rx_snp_bits_mpam_partID = '0;
   assign io_chi_0_rx_snp_bits_mpam_mpamNS = '0;
@@ -410,8 +406,14 @@ module tltest_vcs_tb;
   // =====================================================================
   logic test_pf_valid = 0;
   logic [63:0] test_pf_address = 0;
+  logic [4:0] test_pf_source = 5'd10;
   longint unsigned pf_start, pf_interval, pf_base;
   int unsigned pf_count, pf_sent = 0, pf_accepted = 0;
+  int unsigned pf_source_arg = 10;
+  bit pf_source_sweep = 0;
+  localparam logic [4:0] PF_SOURCES [0:3] = '{
+    5'd10, 5'd11, 5'd12, 5'd14
+  };
   int unsigned merge_count = 0, merge_return_count = 0;
   int unsigned expected_merges;
   bit check_merges;
@@ -421,6 +423,8 @@ module tltest_vcs_tb;
     if (!$value$plusargs("pf_start=%d", pf_start)) pf_start = 1400;
     if (!$value$plusargs("pf_interval=%d", pf_interval)) pf_interval = 32;
     if (!$value$plusargs("pf_base=%h", pf_base)) pf_base = 'h10000;
+    if (!$value$plusargs("pf_source=%d", pf_source_arg)) pf_source_arg = 10;
+    pf_source_sweep = $test$plusargs("pf_source_sweep");
     check_merges = $value$plusargs("expect_merges=%d", expected_merges);
     if (pf_interval < 2 || pf_interval % 2 || pf_start % 2 || pf_base % 64)
       $fatal(1, "Prefetch schedule requires even ticks, interval >= 2 and aligned address");
@@ -432,6 +436,7 @@ module tltest_vcs_tb;
     if (!reset && pf_sent < pf_count && sim_time >= pf_start + pf_sent * pf_interval) begin
       test_pf_valid = 1;
       test_pf_address = pf_base + pf_sent * 64;
+      test_pf_source = pf_source_sweep ? PF_SOURCES[(pf_sent / 14) % 4] : pf_source_arg[4:0];
       pf_sent = pf_sent + 1;
     end
   end
@@ -452,6 +457,7 @@ module tltest_vcs_tb;
   TestTop dut (
     .testPrefetch_valid(test_pf_valid),
     .testPrefetch_address(test_pf_address),
+    .testPrefetch_pfSource(test_pf_source),
     .clock                                (clock),
     .reset                                (reset),
     .time_sim                             (timer),
@@ -724,15 +730,18 @@ module tltest_vcs_tb;
     io_chi_0_tx_dat_ready = 1'b1;
     io_chi_0_rx_rsp_valid = 1'b0;
     io_chi_0_rx_rsp_bits_opcode = '0; io_chi_0_rx_rsp_bits_txnID = '0;
-    io_chi_0_rx_rsp_bits_dbID = '0;
+    io_chi_0_rx_rsp_bits_dbID = '0; io_chi_0_rx_rsp_bits_traceTag = 1'b0;
     io_chi_0_rx_dat_valid = 1'b0;
     io_chi_0_rx_dat_bits_opcode = '0; io_chi_0_rx_dat_bits_txnID = '0;
+    io_chi_0_rx_dat_bits_srcID = '0; io_chi_0_rx_dat_bits_homeNID = '0;
+    io_chi_0_rx_dat_bits_dbID = '0; io_chi_0_rx_dat_bits_traceTag = 1'b0;
     io_chi_0_rx_dat_bits_dataID = '0; io_chi_0_rx_dat_bits_dataSource = '0;
     io_chi_0_rx_dat_bits_data = '0; io_chi_0_rx_dat_bits_dataCheck = '0;
     io_chi_0_rx_snp_valid = 1'b0;
     io_chi_0_rx_snp_bits_srcID = '0; io_chi_0_rx_snp_bits_txnID = '0;
+    io_chi_0_rx_snp_bits_fwdNID = '0; io_chi_0_rx_snp_bits_fwdTxnID = '0;
     io_chi_0_rx_snp_bits_opcode = '0; io_chi_0_rx_snp_bits_addr = '0;
-    io_chi_0_rx_snp_bits_retToSrc = 1'b0;
+    io_chi_0_rx_snp_bits_retToSrc = 1'b0; io_chi_0_rx_snp_bits_traceTag = 1'b0;
 
     TileLinkSystemInitialize();
     begin
@@ -795,9 +804,9 @@ module tltest_vcs_tb;
   logic [255:0] pu_data;
   logic         pu_corrupt;
   logic [63:0]  pu_sink;
-  byte          pu_matrix;
-  byte          pu_ameIndex;
-  byte          pu_m_ready;
+  byte             pu_matrix;
+  longint unsigned pu_ameIndex;
+  byte             pu_m_ready;
 
   // MMIO pull holders (MMIOAgent A/D only). Match the DPI-C scalar types
   // exactly so VCS copies every output back.
@@ -879,7 +888,11 @@ module tltest_vcs_tb;
         io_chi_0_rx_snp_valid, io_chi_0_rx_snp_bits_opcode,
         io_chi_0_rx_snp_bits_txnID, io_chi_0_rx_snp_bits_srcID,
         io_chi_0_rx_snp_bits_addr, io_chi_0_rx_snp_bits_retToSrc,
-        io_chi_0_rx_rsp_bits_srcID, io_chi_0_rx_rsp_bits_pCrdType, io_chi_0_rx_rsp_bits_respErr
+        io_chi_0_rx_rsp_bits_srcID, io_chi_0_rx_rsp_bits_pCrdType, io_chi_0_rx_rsp_bits_respErr,
+        io_chi_0_rx_snp_bits_fwdNID, io_chi_0_rx_snp_bits_fwdTxnID,
+        io_chi_0_rx_snp_bits_traceTag, io_chi_0_rx_rsp_bits_traceTag,
+        io_chi_0_rx_dat_bits_srcID, io_chi_0_rx_dat_bits_homeNID,
+        io_chi_0_rx_dat_bits_dbID, io_chi_0_rx_dat_bits_traceTag
       );
 
       // ---- Tick ----
@@ -952,7 +965,7 @@ module tltest_vcs_tb;
       p2_a_size    <= pu_size;
       TileLinkMatrixPullChannelAUser(DEV_MATRIX, pu_matrix, pu_ameIndex);
       p2_a_matrix   <= pu_matrix[1:0];
-      p2_a_ameIndex <= {56'b0, pu_ameIndex[7:0]};
+      p2_a_ameIndex <= pu_ameIndex;
 
       SvTileLinkPullChannelD(DEV_MATRIX, 1'b1, p2_d_ready);
       TileLinkMatrixPullChannelMReady(DEV_MATRIX, pu_m_ready);

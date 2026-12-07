@@ -107,6 +107,7 @@ namespace axi_agent {
     {
         this->cfg = cfg;
         this->pmem = new uint8_t[size()];
+        this->sparseMem = nullptr;
         this->pmemExternal = false;
         this->cycles = cycles;
         this->port = nullptr;
@@ -114,12 +115,13 @@ namespace axi_agent {
         std::memset(pmem, 0, size());
     }
 
-    MemoryAgent::MemoryAgent(TLLocalConfig* cfg, unsigned int seed, uint64_t* cycles, int id, uint8_t* pmem) noexcept
+    MemoryAgent::MemoryAgent(TLLocalConfig* cfg, unsigned int seed, uint64_t* cycles, int id, uint8_t* pmem, SparseMemory* sparseMem) noexcept
         : seed  (seed)
         , id    (id)
     {
         this->cfg = cfg;
         this->pmem = pmem;
+        this->sparseMem = sparseMem;
         this->pmemExternal = true;
         this->cycles = cycles;
         this->port = nullptr;
@@ -178,12 +180,14 @@ namespace axi_agent {
 
     uint8_t& MemoryAgent::access(paddr_t addr) noexcept
     {
-        return pmem[addr - cfg->memoryStart];
+        const uint64_t off = addr - cfg->memoryStart;
+        return sparseMem ? sparseMem->access(off) : pmem[off];
     }
 
     uint8_t MemoryAgent::access(paddr_t addr) const noexcept
     {
-        return pmem[addr - cfg->memoryStart];
+        const uint64_t off = addr - cfg->memoryStart;
+        return sparseMem ? sparseMem->access(off) : pmem[off];
     }
 
     bool MemoryAgent::accessible(paddr_t addr) const noexcept
@@ -447,7 +451,7 @@ namespace axi_agent {
                                     .Append(") at ",            uint64_t(data.time))
                                     .ToString());
                             
-                            pmem[bytePAddr] = data.bundle.data->data[i];
+                            access(cfg->memoryStart + bytePAddr) = data.bundle.data->data[i];
                         }
                     }
 
@@ -606,7 +610,7 @@ namespace axi_agent {
                                 .Append(")")
                                 .ToString());
                         
-                        dataR.bundle.data->data[lane + j] = pmem[bytePAddr];
+                        dataR.bundle.data->data[lane + j] = access(cfg->memoryStart + bytePAddr);
                     }
 
                     switch (burst)

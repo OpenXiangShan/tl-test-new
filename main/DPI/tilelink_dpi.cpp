@@ -478,7 +478,7 @@ extern "C" void TileLinkPullChannelE(
 extern "C" void TileLinkMatrixPullChannelAUser(
     const int           deviceId,
     uint8_t*            matrix,
-    uint8_t*            ameIndex)
+    uint64_t*           ameIndex)
 {
     if (!passive)
     {

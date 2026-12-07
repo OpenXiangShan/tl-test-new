@@ -69,6 +69,7 @@ private:
     State                   state;
 
     uint8_t*                pmem;
+    axi_agent::SparseMemory* sparseMem;
 
     GlobalBoard<paddr_t>*   globalBoard;
     UncachedBoard<paddr_t>* uncachedBoard;

@@ -1,0 +1,9 @@
+# P1 directed coverage: sweep all 4 PrefetchReceiver pfSource IDs (10/11/12/14) across mshrs_0..13
+# (+pf_count=112 +pf_start=1400 +pf_interval=14 +pf_source_sweep, chisn_latency_cycles=80).
+LD 0x10000 0
+LD 0x10040 0
+MR 0x10080 1
+FE 0x0 0
+EV 0x10000 0
+EV 0x10040 0
+FE 0x0 0

@@ -100,6 +100,20 @@ bool is_snp_dat_opcode(uint32_t opcode) {
   }
 }
 
+bool is_fwd_snp_opcode(uint32_t opcode) {
+  switch (opcode) {
+    case kChiSnpSharedFwd:
+    case kChiSnpCleanFwd:
+    case kChiSnpOnceFwd:
+    case kChiSnpNotSharedDirtyFwd:
+    case kChiSnpPreferUniqueFwd:
+    case kChiSnpUniqueFwd:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool is_injectable_snp_opcode(uint32_t opcode) {
   switch (opcode) {
     case kChiSnpShared:
@@ -110,6 +124,12 @@ bool is_injectable_snp_opcode(uint32_t opcode) {
     case kChiSnpCleanShared:
     case kChiSnpCleanInvalid:
     case kChiSnpMakeInvalid:
+    case kChiSnpSharedFwd:
+    case kChiSnpCleanFwd:
+    case kChiSnpOnceFwd:
+    case kChiSnpNotSharedDirtyFwd:
+    case kChiSnpPreferUniqueFwd:
+    case kChiSnpUniqueFwd:
       return true;
     default:
       return false;
@@ -220,7 +240,8 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
     if (pending != retries_.end()) {
       const ChiReq& original = pending->second.req;
       if (req.allow_retry || !pending->second.ack_delivered || credits_ == 0 ||
-          req.pcrd_type != 3 || req.addr != original.addr ||
+          req.pcrd_type != pending->second.pcrd_type ||
+          req.addr != original.addr ||
           req.size != original.size || req.opcode != original.opcode) {
         fail("CHI SN: invalid retry reissue (identity, allowRetry or credit)");
         return;
@@ -229,18 +250,24 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
       retries_.erase(pending);
       ++retry_reissues_;
     } else if (req.allow_retry) {
+      const uint32_t retry_src_id =
+          id_toggle_ ? next_toggle_nid(id_toggle_seq_) : 1u;
+      const uint32_t retry_pcrd_type =
+          id_toggle_ ? static_cast<uint32_t>((id_toggle_seq_ & 3u) * 5u) : 3u;
+      if (id_toggle_) ++id_toggle_seq_;
       PendingRetry pending;
       pending.req = req;
+      pending.pcrd_type = retry_pcrd_type;
       retries_[req.txn_id] = pending;
       RetryEvent ack, credit;
       ack.rsp.opcode = kChiRetryAck;
       ack.rsp.txn_id = req.txn_id;
-      ack.rsp.src_id = 1;
-      ack.rsp.pcrd_type = 3;
+      ack.rsp.src_id = retry_src_id;
+      ack.rsp.pcrd_type = retry_pcrd_type;
       credit.rsp.opcode = kChiPCrdGrant;
       // Credits are pooled by (srcID, pCrdType), never by TxnID.
-      credit.rsp.src_id = 1;
-      credit.rsp.pcrd_type = 3;
+      credit.rsp.src_id = retry_src_id;
+      credit.rsp.pcrd_type = retry_pcrd_type;
       ack.due = cycle_ + (credit_first_ ? 128 : 1);
       credit.due = cycle_ + (credit_first_ ? 1 : 128);
       retry_events_.push_back(ack);
@@ -328,6 +355,73 @@ void ChiSnCore::on_req_fire(const ChiReq& req) {
 }
 
 void ChiSnCore::on_dat_fire(const ChiDat& dat) {
+  // DCT forwarded data (CompData on TXDAT) from a Snp*Fwd hit carries the
+  // snoop's fwdTxnID in txn_id. Handle it before SnpRespData and write beats.
+  if (dat.opcode == kChiCompData) {
+    PendingSnoop* snoop = find_dct_snoop(dat.txn_id);
+    if (snoop == nullptr) {
+      std::ostringstream message;
+      message << "CHI SN: DCT CompData beat for txnID 0x" << std::hex
+              << dat.txn_id << std::dec << " without an outstanding Fwd snoop";
+      fail(message.str());
+      return;
+    }
+    if (dat.data_id >= 2) {
+      std::ostringstream message;
+      message << "CHI SN: DCT CompData dataID " << dat.data_id
+              << " outside the modelled 64B line";
+      fail(message.str());
+      return;
+    }
+    if (snoop->dct_beats_mask & (1u << dat.data_id)) {
+      std::ostringstream message;
+      message << "CHI SN: duplicate DCT CompData dataID " << dat.data_id
+              << " for fwdTxnID 0x" << std::hex << dat.txn_id << std::dec;
+      fail(message.str());
+      return;
+    }
+    if (snoop->dct_beats_received > 0 && dat.data_id <= snoop->dct_last_data_id) {
+      std::ostringstream message;
+      message << "CHI SN: DCT CompData dataID " << dat.data_id << " after "
+              << snoop->dct_last_data_id << " (beats out of order, fwdTxnID 0x"
+              << std::hex << dat.txn_id << std::dec << ")";
+      fail(message.str());
+      return;
+    }
+    for (size_t i = 0; i < kChiDataBytes; ++i) {
+      const bool bit_set = ((dat.data_check >> i) & 1u) != 0;
+      const bool want_set = (__builtin_popcount(dat.data[i]) & 1) == 0;
+      if (bit_set != want_set) {
+        std::ostringstream message;
+        message << "CHI SN: DCT CompData dataCheck parity wrong on byte " << i
+                << " (dataID " << dat.data_id << ", fwdTxnID 0x" << std::hex
+                << dat.txn_id << std::dec << ")";
+        fail(message.str());
+        return;
+      }
+    }
+    snoop->dct_beats_mask |= 1u << dat.data_id;
+    snoop->dct_last_data_id = dat.data_id;
+    std::copy(dat.data.begin(), dat.data.end(),
+              snoop->dct_line.begin() + dat.data_id * kChiDataBytes);
+    if (++snoop->dct_beats_received >= 2) {
+      snoop->expect_dct = true;
+      snoop->dct_complete = true;
+      ++dct_forwards_;
+      // When SnpUniqueFwd passes dirty ownership via DCT CompData (PassDirty bit 2)
+      // without SnpRespDataFwded, persist the dirty line so MemoryAgent stays coherent.
+      if (((dat.resp & 0x4u) != 0) && !snoop->returned_data) {
+        for (size_t i = 0; i < kChiLineBytes; ++i) {
+          if (write_byte_) write_byte_(snoop->addr + i, snoop->dct_line[i]);
+          else memory_[snoop->addr][i] = snoop->dct_line[i];
+        }
+      }
+      try_finish_snoop(snoop);
+    }
+    ++dat_tx_fire_count_;
+    return;
+  }
+
   // Snoop response data is keyed by the snoop's txnID (the L2 sends
   // dbID=0 and the terminal SnpResp was never sent on RSP); classify by
   // opcode before the write-beat dbID matching below.
@@ -385,13 +479,13 @@ void ChiSnCore::on_dat_fire(const ChiDat& dat) {
         if (write_byte_) write_byte_(snoop->addr + i, snoop->line[i]);
         else memory_[snoop->addr][i] = snoop->line[i];
       }
-      complete_snoop(snoop, true, dat.resp);
-      for (auto it = snoops_.begin(); it != snoops_.end(); ++it) {
-        if (it->txn_id == dat.txn_id) {
-          snoops_.erase(it);
-          break;
-        }
+      snoop->resp_complete = true;
+      snoop->returned_data = true;
+      snoop->resp_value = dat.resp;
+      if (dat.opcode == kChiSnpRespDataFwded) {
+        snoop->expect_dct = true;
       }
+      try_finish_snoop(snoop);
     }
     ++dat_tx_fire_count_;  // a returned snoop beat is a completion
     return;
@@ -493,9 +587,14 @@ bool ChiSnCore::txn_id_in_use(uint32_t txn_id) const {
 
 bool ChiSnCore::allocate_snoop_txn(uint32_t* txn_id) {
   for (uint32_t offset = 0; offset < kSnpTxnCount; ++offset) {
-    const uint32_t candidate = kSnpTxnBase + ((next_snoop_txn_ - kSnpTxnBase + offset) % kSnpTxnCount);
+    uint32_t candidate = kSnpTxnBase + ((next_snoop_txn_ - kSnpTxnBase + offset) % kSnpTxnCount);
+    if (id_toggle_) {
+      static const uint32_t kSnpToggleMasks[4] = {0x010u, 0xFF0u, 0xAA0u, 0x550u};
+      candidate = kSnpToggleMasks[(id_toggle_seq_ + offset) & 3u] | (candidate & 0xFu);
+    }
     if (!txn_id_in_use(candidate)) {
-      next_snoop_txn_ = kSnpTxnBase + ((candidate - kSnpTxnBase + 1) % kSnpTxnCount);
+      next_snoop_txn_ = kSnpTxnBase + ((next_snoop_txn_ - kSnpTxnBase + offset + 1) % kSnpTxnCount);
+      if (id_toggle_) ++id_toggle_seq_;
       *txn_id = candidate;
       return true;
     }
@@ -508,6 +607,55 @@ ChiSnCore::PendingSnoop* ChiSnCore::find_snoop(uint32_t txn_id) {
     if (snoop.txn_id == txn_id) return &snoop;
   }
   return nullptr;
+}
+
+ChiSnCore::PendingSnoop* ChiSnCore::find_dct_snoop(uint32_t fwd_txn_id) {
+  for (auto& snoop : snoops_) {
+    if (snoop.is_fwd && snoop.fwd_txn_id == fwd_txn_id && !snoop.dct_complete) {
+      return &snoop;
+    }
+  }
+  return nullptr;
+}
+
+uint32_t ChiSnCore::allocate_fwd_txn() {
+  for (uint32_t offset = 0; offset < 0x1000; ++offset) {
+    uint32_t candidate = (next_fwd_txn_ + offset) & 0xFFFu;
+    if (id_toggle_) {
+      static const uint32_t kToggleMasks[4] = {0x000u, 0xFF0u, 0xAA0u, 0x550u};
+      candidate = kToggleMasks[(id_toggle_seq_ + offset) & 3u] | (candidate & 0xFu);
+    }
+    if (find_dct_snoop(candidate) == nullptr) {
+      next_fwd_txn_ = (next_fwd_txn_ + offset + 1) & 0xFFFu;
+      return candidate;
+    }
+  }
+  return next_fwd_txn_++ & 0xFFFu;
+}
+
+void ChiSnCore::try_finish_snoop(PendingSnoop* snoop) {
+  if (!snoop->resp_complete) return;
+  if (snoop->expect_dct && !snoop->dct_complete) return;
+  const uint32_t done_txn = snoop->txn_id;
+  complete_snoop(snoop, snoop->returned_data, snoop->resp_value);
+  for (auto it = snoops_.begin(); it != snoops_.end(); ++it) {
+    if (it->txn_id == done_txn) {
+      snoops_.erase(it);
+      break;
+    }
+  }
+}
+
+uint32_t ChiSnCore::next_toggle_nid(uint64_t seq) const {
+  if (!id_toggle_) return 1u;
+  static const uint32_t kNidPatterns[4] = {0x001u, 0x7FFu, 0x555u, 0x2AAu};
+  return kNidPatterns[seq & 3u];
+}
+
+uint32_t ChiSnCore::next_toggle_id12(uint64_t seq) const {
+  if (!id_toggle_) return 0u;
+  static const uint32_t kIdPatterns[4] = {0x000u, 0xFFFu, 0xAAAu, 0x555u};
+  return kIdPatterns[seq & 3u];
 }
 
 void ChiSnCore::complete_snoop(PendingSnoop* snoop, bool returned_data,
@@ -546,6 +694,11 @@ bool ChiSnCore::issue_snoop(uint64_t addr, uint32_t opcode, bool ret_to_src) {
   snoop.opcode = opcode;
   snoop.addr = line_base(addr);
   snoop.ret_to_src = ret_to_src;
+  snoop.is_fwd = is_fwd_snp_opcode(opcode);
+  if (snoop.is_fwd) {
+    snoop.fwd_nid = id_toggle_ ? next_toggle_nid(id_toggle_seq_ + 1) : 0x2u;
+    snoop.fwd_txn_id = allocate_fwd_txn();
+  }
   snoop.fired_cycle = cycle_;
   snoops_.push_back(snoop);
   ++snoops_issued_;
@@ -572,13 +725,13 @@ void ChiSnCore::on_rsp_fire(const ChiRsp& rsp) {
       fail(message.str());
       return;
     }
-    complete_snoop(snoop, false, rsp.resp);
-    for (auto it = snoops_.begin(); it != snoops_.end(); ++it) {
-      if (it->txn_id == rsp.txn_id) {
-        snoops_.erase(it);
-        break;
-      }
+    snoop->resp_complete = true;
+    snoop->returned_data = false;
+    snoop->resp_value = rsp.resp;
+    if (rsp.opcode == kChiSnpRespFwded) {
+      snoop->expect_dct = true;
     }
+    try_finish_snoop(snoop);
     return;
   }
   if (rsp.opcode != kChiCompAck) return;
@@ -587,7 +740,7 @@ void ChiSnCore::on_rsp_fire(const ChiRsp& rsp) {
   // each delivered line may be acked exactly once. The L2 TXRSP hardwires
   // TxnID=0 on CompAck (a NoSnoop-subordinate simplification), so a zero
   // id cannot be key-matched: fall back to a volume bound instead.
-  if (rsp.txn_id == 0) {
+  if (rsp.txn_id == 0 || id_toggle_) {
     if (compack_count_ > delivered_lines_) {
       std::ostringstream message;
       message << "CHI SN: " << compack_count_
@@ -679,12 +832,18 @@ void ChiSnCore::tick() {
 
 bool ChiSnCore::allocate_dbid(uint32_t* db_id) {
   if (free_dbids_.empty()) return false;
-  *db_id = free_dbids_.front();
+  uint32_t slot = free_dbids_.front();
   free_dbids_.erase(free_dbids_.begin());
+  if (id_toggle_) {
+    static const uint32_t kUpperMasks[4] = {0x000u, 0xFF8u, 0xAA8u, 0x550u};
+    *db_id = kUpperMasks[(id_toggle_seq_++) & 3u] | (slot & 0x7u);
+  } else {
+    *db_id = slot;
+  }
   return true;
 }
 
-void ChiSnCore::release_dbid(uint32_t db_id) { free_dbids_.push_back(db_id); }
+void ChiSnCore::release_dbid(uint32_t db_id) { free_dbids_.push_back(db_id & 0x7u); }
 
 void ChiSnCore::present_next_flits() {
   // Recycle completed writes first so freed DBIDs can be allocated this cycle.
@@ -726,6 +885,11 @@ void ChiSnCore::present_next_flits() {
         ChiRsp rsp;
         rsp.txn_id = write.req_txn_id;
         rsp.db_id = write.db_id;
+        if (id_toggle_) {
+          const uint64_t seq = id_toggle_seq_++;
+          rsp.src_id = next_toggle_nid(seq);
+          rsp.trace_tag = (seq & 1u) != 0;
+        }
         if (write.merged) {
           rsp.opcode = kChiCompDbidResp;
           write.comp_sent = true;  // the merged flit is also the completion
@@ -740,6 +904,11 @@ void ChiSnCore::present_next_flits() {
         ChiRsp rsp;
         rsp.txn_id = write.req_txn_id;
         rsp.db_id = write.db_id;
+        if (id_toggle_) {
+          const uint64_t seq = id_toggle_seq_++;
+          rsp.src_id = next_toggle_nid(seq);
+          rsp.trace_tag = (seq & 1u) != 0;
+        }
         rsp.opcode = kChiComp;
         write.comp_sent = true;
         rsp_out_ = {true, rsp};
@@ -752,6 +921,11 @@ void ChiSnCore::present_next_flits() {
         ChiRsp rsp;
         rsp.opcode = kChiReadReceipt;
         rsp.txn_id = read.txn_id;
+        if (id_toggle_) {
+          const uint64_t seq = id_toggle_seq_++;
+          rsp.src_id = next_toggle_nid(seq);
+          rsp.trace_tag = (seq & 1u) != 0;
+        }
         rsp_out_ = {true, rsp};
         read.receipt_sent = true;
         break;
@@ -764,6 +938,12 @@ void ChiSnCore::present_next_flits() {
         rsp.opcode = kChiRespSepData;
         rsp.txn_id = read.txn_id;
         rsp.resp = read.resp;
+        if (id_toggle_) {
+          const uint64_t seq = id_toggle_seq_++;
+          rsp.src_id = next_toggle_nid(seq);
+          rsp.db_id = next_toggle_id12(seq);
+          rsp.trace_tag = (seq & 1u) != 0;
+        }
         rsp_out_ = {true, rsp};
         read.response_sent = true;
         break;
@@ -776,6 +956,12 @@ void ChiSnCore::present_next_flits() {
       rsp.opcode = kChiComp;
       rsp.resp = grants_.front().resp;
       rsp.resp_err = grants_.front().resp_err;
+      if (id_toggle_) {
+        const uint64_t seq = id_toggle_seq_++;
+        rsp.src_id = next_toggle_nid(seq);
+        rsp.db_id = next_toggle_id12(seq);
+        rsp.trace_tag = (seq & 1u) != 0;
+      }
       rsp_out_ = {true, rsp};
     }
   }
@@ -807,6 +993,13 @@ void ChiSnCore::present_next_flits() {
         dat.opcode = job.split ? kChiDataSepResp : kChiCompData;
         dat.txn_id = job.txn_id;
         dat.resp = job.resp;
+        if (id_toggle_) {
+          const uint64_t seq = id_toggle_seq_++;
+          dat.src_id = next_toggle_nid(seq);
+          dat.home_nid = next_toggle_nid(seq + 1);
+          dat.db_id = next_toggle_id12(seq);
+          dat.trace_tag = (seq & 1u) != 0;
+        }
         dat.data_id = (job.addr % kChiLineBytes) / kChiDataBytes + beat_index;
         const size_t offset = dat.data_id * kChiDataBytes;
         std::copy(job.line.begin() + offset,
@@ -827,7 +1020,15 @@ void ChiSnCore::present_next_flits() {
       snp.opcode = snoop.opcode;
       snp.txn_id = snoop.txn_id;
       snp.addr = snoop.addr;
-      snp.src_id = 1;  // arbitrary non-zero SN node id, echoed in SnpResp.srcID
+      if (id_toggle_) {
+        const uint64_t seq = id_toggle_seq_++;
+        snp.src_id = next_toggle_nid(seq);
+        snp.trace_tag = (seq & 1u) != 0;
+      } else {
+        snp.src_id = 1;  // arbitrary non-zero SN node id, echoed in SnpResp.srcID
+      }
+      snp.fwd_nid = snoop.fwd_nid;
+      snp.fwd_txn_id = snoop.fwd_txn_id;
       snp.ret_to_src = snoop.ret_to_src;
       snp_out_ = {true, snp};
       snoop.sent = true;

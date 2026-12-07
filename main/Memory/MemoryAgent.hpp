@@ -3,7 +3,10 @@
 #ifndef TLC_TEST_MEMORY_AGENT_H
 #define TLC_TEST_MEMORY_AGENT_H
 
+#include <array>
 #include <cstdint>
+#include <memory>
+#include <unordered_map>
 #include <vector>
 #include <list>
 #include <random>
@@ -69,6 +72,32 @@ namespace axi_agent {
         AXIReadTransaction(const FiredBundleAR& request) noexcept;
     };
 
+    class SparseMemory {
+    public:
+        static constexpr uint64_t kPageShift = 12;
+        static constexpr uint64_t kPageSize  = 1ULL << kPageShift;
+        static constexpr uint64_t kPageMask  = kPageSize - 1;
+
+        uint8_t& access(uint64_t offset) noexcept {
+            auto& page = pages_[offset >> kPageShift];
+            if (!page) {
+                page = std::make_unique<std::array<uint8_t, kPageSize>>();
+                page->fill(0);
+            }
+            return (*page)[offset & kPageMask];
+        }
+
+        uint8_t access(uint64_t offset) const noexcept {
+            auto it = pages_.find(offset >> kPageShift);
+            if (it == pages_.end() || !it->second)
+                return 0;
+            return (*it->second)[offset & kPageMask];
+        }
+
+    private:
+        std::unordered_map<uint64_t, std::unique_ptr<std::array<uint8_t, kPageSize>>> pages_;
+    };
+
     //
     class MemoryAgent : public TLLocalContext, public MemoryBackend {
     public:
@@ -79,6 +108,7 @@ namespace axi_agent {
         TLLocalConfig*      cfg;
 
         uint8_t*            pmem;
+        SparseMemory*       sparseMem;
         bool                pmemExternal;
 
         uint64_t*           cycles;
@@ -103,7 +133,7 @@ namespace axi_agent {
 
     public:
         MemoryAgent(TLLocalConfig* cfg, unsigned int seed, uint64_t* cycles, int id) noexcept;
-        MemoryAgent(TLLocalConfig* cfg, unsigned int seed, uint64_t* cycles, int id, uint8_t* pmem) noexcept;
+        MemoryAgent(TLLocalConfig* cfg, unsigned int seed, uint64_t* cycles, int id, uint8_t* pmem, SparseMemory* sparseMem = nullptr) noexcept;
         virtual ~MemoryAgent() noexcept;
 
     public:

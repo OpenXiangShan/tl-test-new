@@ -1,0 +1,70 @@
+# Model-cycle snoop schedule for snoop-dct-fwd-sweep.ops (chisn_latency_cycles=512).
+# Phases 0..15: SnpSharedFwd(11) ret=0, SnpSharedFwd(11) ret=1, SnpUniqueFwd(17) ret=0,
+# SnpOnceFwd(13) ret=0 across mshrs_0..15.
+# Phase 16: MainPipe direct SnpSharedFwd(11) ret=1 on dirty TIP (clients==0) + miss.
+1589 5000 11 0 # phase=0 mshrs_0 SnpSharedFwd ret=0 dirty
+1614 5040 11 1 # phase=0 mshrs_0 SnpSharedFwd ret=1 dirty
+1639 5080 17 0 # phase=0 mshrs_0 SnpUniqueFwd ret=0 dirty
+1664 50c0 13 0 # phase=0 mshrs_0 SnpOnceFwd ret=0 clean
+2473 5100 11 0 # phase=1 mshrs_1 SnpSharedFwd ret=0 dirty
+2533 5140 11 1 # phase=1 mshrs_1 SnpSharedFwd ret=1 dirty
+2593 5180 17 0 # phase=1 mshrs_1 SnpUniqueFwd ret=0 dirty
+2653 51c0 13 0 # phase=1 mshrs_1 SnpOnceFwd ret=0 clean
+3550 5200 11 0 # phase=2 mshrs_2 SnpSharedFwd ret=0 dirty
+3610 5240 11 1 # phase=2 mshrs_2 SnpSharedFwd ret=1 dirty
+3670 5280 17 0 # phase=2 mshrs_2 SnpUniqueFwd ret=0 dirty
+3730 52c0 13 0 # phase=2 mshrs_2 SnpOnceFwd ret=0 clean
+4630 5300 11 0 # phase=3 mshrs_3 SnpSharedFwd ret=0 dirty
+4690 5340 11 1 # phase=3 mshrs_3 SnpSharedFwd ret=1 dirty
+4750 5380 17 0 # phase=3 mshrs_3 SnpUniqueFwd ret=0 dirty
+4810 53c0 13 0 # phase=3 mshrs_3 SnpOnceFwd ret=0 clean
+5713 5400 11 0 # phase=4 mshrs_4 SnpSharedFwd ret=0 dirty
+5773 5440 11 1 # phase=4 mshrs_4 SnpSharedFwd ret=1 dirty
+5833 5480 17 0 # phase=4 mshrs_4 SnpUniqueFwd ret=0 dirty
+5893 54c0 13 0 # phase=4 mshrs_4 SnpOnceFwd ret=0 clean
+6799 5500 11 0 # phase=5 mshrs_5 SnpSharedFwd ret=0 dirty
+6859 5540 11 1 # phase=5 mshrs_5 SnpSharedFwd ret=1 dirty
+6919 5580 17 0 # phase=5 mshrs_5 SnpUniqueFwd ret=0 dirty
+6979 55c0 13 0 # phase=5 mshrs_5 SnpOnceFwd ret=0 clean
+7888 5600 11 0 # phase=6 mshrs_6 SnpSharedFwd ret=0 dirty
+7948 5640 11 1 # phase=6 mshrs_6 SnpSharedFwd ret=1 dirty
+8008 5680 17 0 # phase=6 mshrs_6 SnpUniqueFwd ret=0 dirty
+8068 56c0 13 0 # phase=6 mshrs_6 SnpOnceFwd ret=0 clean
+8980 5700 11 0 # phase=7 mshrs_7 SnpSharedFwd ret=0 dirty
+9040 5740 11 1 # phase=7 mshrs_7 SnpSharedFwd ret=1 dirty
+9100 5780 17 0 # phase=7 mshrs_7 SnpUniqueFwd ret=0 dirty
+9160 57c0 13 0 # phase=7 mshrs_7 SnpOnceFwd ret=0 clean
+10075 5800 11 0 # phase=8 mshrs_8 SnpSharedFwd ret=0 dirty
+10135 5840 11 1 # phase=8 mshrs_8 SnpSharedFwd ret=1 dirty
+10195 5880 17 0 # phase=8 mshrs_8 SnpUniqueFwd ret=0 dirty
+10255 58c0 13 0 # phase=8 mshrs_8 SnpOnceFwd ret=0 clean
+11173 5900 11 0 # phase=9 mshrs_9 SnpSharedFwd ret=0 dirty
+11233 5940 11 1 # phase=9 mshrs_9 SnpSharedFwd ret=1 dirty
+11293 5980 17 0 # phase=9 mshrs_9 SnpUniqueFwd ret=0 dirty
+11353 59c0 13 0 # phase=9 mshrs_9 SnpOnceFwd ret=0 clean
+12274 5a00 11 0 # phase=10 mshrs_10 SnpSharedFwd ret=0 dirty
+12334 5a40 11 1 # phase=10 mshrs_10 SnpSharedFwd ret=1 dirty
+12394 5a80 17 0 # phase=10 mshrs_10 SnpUniqueFwd ret=0 dirty
+12454 5ac0 13 0 # phase=10 mshrs_10 SnpOnceFwd ret=0 clean
+13378 5b00 11 0 # phase=11 mshrs_11 SnpSharedFwd ret=0 dirty
+13438 5b40 11 1 # phase=11 mshrs_11 SnpSharedFwd ret=1 dirty
+13498 5b80 17 0 # phase=11 mshrs_11 SnpUniqueFwd ret=0 dirty
+13558 5bc0 13 0 # phase=11 mshrs_11 SnpOnceFwd ret=0 clean
+14485 5c00 11 0 # phase=12 mshrs_12 SnpSharedFwd ret=0 dirty
+14545 5c40 11 1 # phase=12 mshrs_12 SnpSharedFwd ret=1 dirty
+14605 5c80 17 0 # phase=12 mshrs_12 SnpUniqueFwd ret=0 dirty
+14665 5cc0 13 0 # phase=12 mshrs_12 SnpOnceFwd ret=0 clean
+15595 5d00 11 0 # phase=13 mshrs_13 SnpSharedFwd ret=0 dirty
+15655 5d40 11 1 # phase=13 mshrs_13 SnpSharedFwd ret=1 dirty
+15715 5d80 17 0 # phase=13 mshrs_13 SnpUniqueFwd ret=0 dirty
+15775 5dc0 13 0 # phase=13 mshrs_13 SnpOnceFwd ret=0 clean
+16708 5e00 11 0 # phase=14 mshrs_14 SnpSharedFwd ret=0 dirty
+16768 5e40 11 1 # phase=14 mshrs_14 SnpSharedFwd ret=1 dirty
+16828 5e80 17 0 # phase=14 mshrs_14 SnpUniqueFwd ret=0 dirty
+16888 5ec0 13 0 # phase=14 mshrs_14 SnpOnceFwd ret=0 clean
+17824 5f00 11 0 # phase=15 mshrs_15 SnpSharedFwd ret=0 dirty
+17884 5f40 11 1 # phase=15 mshrs_15 SnpSharedFwd ret=1 dirty
+17944 5f80 17 0 # phase=15 mshrs_15 SnpUniqueFwd ret=0 dirty
+18004 5fc0 13 0 # phase=15 mshrs_15 SnpOnceFwd ret=0 clean
+18950 6000 11 1 # phase=16 MainPipe direct SnpSharedFwd ret=1 dirty TIP no-client
+19000 6040 11 0 # phase=16 MainPipe miss SnpSharedFwd

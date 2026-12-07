@@ -62,10 +62,8 @@ enum ChiDatOpcode : uint32_t {
   kChiDataSepResp = 0xB,
 };
 
-// RXSNP opcodes the SN model may inject (values mirror Opcode.scala). Only
-// the non-Fwd, non-Stash, non-Query subset is allowed: Fwd variants make the
-// L2 answer with DCT data aimed at fwdNID (which does not exist in the L2SN
-// topology) and Stash/Query are never issued by this HN-less SN.
+// RXSNP opcodes the SN model may inject (values mirror Opcode.scala).
+// Non-Fwd and Fwd (DCT) variants are supported; Stash/Query are not issued.
 enum ChiSnpOpcode : uint32_t {
   kChiSnpShared = 0x01,
   kChiSnpClean = 0x02,
@@ -75,6 +73,12 @@ enum ChiSnpOpcode : uint32_t {
   kChiSnpCleanShared = 0x08,
   kChiSnpCleanInvalid = 0x09,
   kChiSnpMakeInvalid = 0x0A,
+  kChiSnpSharedFwd = 0x11,
+  kChiSnpCleanFwd = 0x12,
+  kChiSnpOnceFwd = 0x13,
+  kChiSnpNotSharedDirtyFwd = 0x14,
+  kChiSnpPreferUniqueFwd = 0x16,
+  kChiSnpUniqueFwd = 0x17,
 };
 
 // CHI coherence response states (xscache.chi.CHICohStates).
@@ -115,15 +119,20 @@ struct ChiRsp {
   uint32_t src_id = 0;
   uint32_t pcrd_type = 0;
   uint32_t resp = kChiRespI;  // CHIRSP resp field (coherent state + PassDirty, 3 bits)
+  bool trace_tag = false;
 };
 
 struct ChiDat {
   uint32_t opcode = 0;
   uint32_t txn_id = 0;
+  uint32_t src_id = 0;
+  uint32_t home_nid = 0;
+  uint32_t db_id = 0;
   uint32_t data_id = 0;  // 0/1: which 32B half of the 64B line
   uint32_t be = 0;       // byte enable, bit i covers data[i]
   uint32_t data_check = 0;  // odd parity per byte, bit i covers data[i]
   uint32_t resp = kChiRespI;  // CHIDAT resp field (CompData / SnpRespData)
+  bool trace_tag = false;
   std::array<uint8_t, kChiDataBytes> data{};
 };
 
@@ -134,7 +143,10 @@ struct ChiSnp {
   uint32_t txn_id = 0;
   uint64_t addr = 0;
   uint32_t src_id = 0;
+  uint32_t fwd_nid = 0;
+  uint32_t fwd_txn_id = 0;
   bool ret_to_src = false;
+  bool trace_tag = false;
 };
 
 // Cycle-driven functional model of the CHI Subordinate Node (the memory
@@ -199,6 +211,9 @@ class ChiSnCore {
   void set_split_read_response(bool enabled) { split_read_response_ = enabled; }
   void set_clean_read_unique(bool enabled) { clean_read_unique_ = enabled; }
   void set_evict_comp_only(bool enabled) { evict_comp_only_ = enabled; }
+  // Toggle full-width CHI IDs (srcID/homeNID/dbID/txnID/fwdNID/fwdTxnID) and traceTag.
+  void set_id_toggle(bool enabled) { id_toggle_ = enabled; }
+  uint64_t dct_forwards() const { return dct_forwards_; }
   // Directed fault: reject only the first MakeUnique; subsequent requests are normal.
   void set_nderr_makeunique_once(bool enabled) { nderr_makeunique_once_ = enabled; }
   void set_retry(bool enabled, bool credit_first = false) {
@@ -334,14 +349,26 @@ class ChiSnCore {
   // whichever arrives first is terminal.
   struct PendingSnoop {
     uint32_t txn_id = 0;
+    uint32_t fwd_nid = 0;
+    uint32_t fwd_txn_id = 0;
     uint32_t opcode = 0;
     uint64_t addr = 0;
     bool ret_to_src = false;
+    bool is_fwd = false;
     bool sent = false;          // RXSNP flit taken by the DUT at least once
+    bool resp_complete = false;
+    bool expect_dct = false;
+    bool dct_complete = false;
+    bool returned_data = false;
+    uint32_t resp_value = 0;
     uint32_t beats_received = 0;
     uint32_t beats_mask = 0;    // dataID bits already seen
     uint32_t last_data_id = 0;
     std::array<uint8_t, kChiLineBytes> line{};
+    uint32_t dct_beats_received = 0;
+    uint32_t dct_beats_mask = 0;
+    uint32_t dct_last_data_id = 0;
+    std::array<uint8_t, kChiLineBytes> dct_line{};
     uint64_t fired_cycle = 0;
   };
 
@@ -349,10 +376,15 @@ class ChiSnCore {
   bool allocate_dbid(uint32_t* db_id);
   void release_dbid(uint32_t db_id);
   bool allocate_snoop_txn(uint32_t* txn_id);
+  uint32_t allocate_fwd_txn();
   bool txn_id_in_use(uint32_t txn_id) const;
   PendingSnoop* find_snoop(uint32_t txn_id);
+  PendingSnoop* find_dct_snoop(uint32_t fwd_txn_id);
+  void try_finish_snoop(PendingSnoop* snoop);
   void complete_snoop(PendingSnoop* snoop, bool returned_data,
                       uint32_t resp_value);
+  uint32_t next_toggle_nid(uint64_t seq) const;
+  uint32_t next_toggle_id12(uint64_t seq) const;
   void present_next_flits();
 
   std::function<uint8_t(uint64_t)> read_byte_;
@@ -365,6 +397,7 @@ class ChiSnCore {
   struct PendingRetry {
     ChiReq req;
     bool ack_delivered = false;
+    uint32_t pcrd_type = 3;
   };
   struct RetryEvent {
     ChiRsp rsp;
@@ -405,6 +438,10 @@ class ChiSnCore {
   bool split_read_response_ = false;
   bool clean_read_unique_ = false;
   bool evict_comp_only_ = false;
+  bool id_toggle_ = false;
+  uint64_t id_toggle_seq_ = 0;
+  uint32_t next_fwd_txn_ = 0x400;
+  uint64_t dct_forwards_ = 0;
   uint64_t split_reads_ = 0;
   uint64_t unique_clean_reads_ = 0;
   uint64_t evict_comp_only_count_ = 0;

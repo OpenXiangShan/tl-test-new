@@ -400,7 +400,7 @@ bool TraceDispatcher::empty() const noexcept
     return entries.empty();
 }
 
-void TraceDispatcher::final_memory_verify(const uint8_t* pmem, uint64_t memStart, uint64_t memEnd) const noexcept
+void TraceDispatcher::final_memory_verify(const MemoryBackend& mem, uint64_t memStart, uint64_t memEnd) const noexcept
 {
     uint64_t tlChecked = 0, tlOk = 0, tlResident = 0, tlFail = 0;
     uint64_t mmioChecked = 0, mmioOk = 0, mmioFail = 0;
@@ -449,7 +449,9 @@ void TraceDispatcher::final_memory_verify(const uint8_t* pmem, uint64_t memStart
         }
 
         tlChecked++;
-        const uint8_t* img = pmem + (block - memStart);
+        uint8_t img[DATASIZE];
+        for (size_t i = 0; i < DATASIZE; i++)
+            img[i] = mem.access(block + i);
 
         bool matches = true, allZero = true;
         for (size_t i = 0; i < DATASIZE; i++)
@@ -496,7 +498,9 @@ void TraceDispatcher::final_memory_verify(const uint8_t* pmem, uint64_t memStart
         }
 
         mmioChecked++;
-        const uint8_t* img = pmem + (granule - memStart);
+        uint8_t img[DATASIZE_MMIO];
+        for (size_t i = 0; i < DATASIZE_MMIO; i++)
+            img[i] = mem.access(granule + i);
 
         bool matches = true;
         for (size_t i = 0; i < DATASIZE_MMIO; i++)

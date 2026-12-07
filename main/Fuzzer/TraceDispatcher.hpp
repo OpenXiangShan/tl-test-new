@@ -101,5 +101,5 @@ public:
     // residency). TL blocks overlapping a written MMIO granule are skipped in
     // both directions (the two patterns differ). Prints one "MEMCHK:" verdict
     // line; never throws.
-    void final_memory_verify(const uint8_t* pmem, uint64_t memStart, uint64_t memEnd) const noexcept;
+    void final_memory_verify(const MemoryBackend& mem, uint64_t memStart, uint64_t memEnd) const noexcept;
 };

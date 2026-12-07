@@ -1,7 +1,9 @@
 #ifndef TLC_TEST_MMIOAGENT_H
 #define TLC_TEST_MMIOAGENT_H
 
+#include <array>
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -38,13 +40,19 @@ namespace tl_agent {
 
     class MMIOGlobalStatus {
     private:
+        static constexpr uint64_t kPageShift = 12;
+        static constexpr uint64_t kPageSize  = 1ULL << kPageShift;
+        static constexpr uint64_t kPageMask  = kPageSize - 1;
+
         std::unordered_set<paddr_t> inflightAddress;
         // 8B-granule MMIO writes that left the A channel but whose AccessAck
         // has not returned yet (counted, so concurrent writers compose).
         std::unordered_map<paddr_t, int> pendingWrite;
-        uint8_t*                    data;
-        size_t                      dataSize;
+        std::unordered_map<uint64_t, std::unique_ptr<std::array<uint8_t, kPageSize>>> pages;
         const TLLocalConfig*        tlcfg;
+
+        uint8_t& accessByte(uint64_t offset) noexcept;
+        uint8_t  readByte(uint64_t offset) const noexcept;
 
     public:
         uint64_t                    getVerified = 0;

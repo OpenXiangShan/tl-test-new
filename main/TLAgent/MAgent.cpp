@@ -220,11 +220,12 @@ void MAgent::fire_d() {
 void MAgent::fire_m() {
     if (this->port->m.fire()) {
         auto& chnM = this->port->m;
+        const uint64_t src = chnM.source & 0x7FULL;
 
-        if (!localBoard->haskey(chnM.source))
+        if (!localBoard->haskey(src))
             return;
 
-        auto info = localBoard->query(this, chnM.source);
+        auto info = localBoard->query(this, src);
         auto data = make_shared_tldata<DATASIZE>();
         std::memcpy(data->data, chnM.data->data, DATASIZE);
 
@@ -232,10 +233,10 @@ void MAgent::fire_m() {
         // M channel. Verify the payload against the global scoreboard instead
         // of self-approving it: SB_PENDING accepts old/new data, memoryAlt
         // falls back to the memory image, no entry expects zeros.
-        if (uncachedBoards->haskey(id, info->address, chnM.source)) {
+        if (uncachedBoards->haskey(id, info->address, src)) {
             this->globalBoard->verify(this, mem, info->address, data, nullptr);
             mVerified++;
-            uncachedBoards->finish(this, id, info->address, chnM.source);
+            uncachedBoards->finish(this, id, info->address, src);
         } else {
             // No issue-time expectation bookkeeping survived for this
             // transaction; retire it unverified instead of guessing.
@@ -243,8 +244,8 @@ void MAgent::fire_m() {
         }
         mFired++;
 
-        localBoard->erase(this, chnM.source);
-        this->idpool.freeid(chnM.source);
+        localBoard->erase(this, src);
+        this->idpool.freeid(src);
     }
 }
 
@@ -311,6 +312,18 @@ bool MAgent::recv_writeAck()
     return chnD.fire() && TLEnumEquals(chnD.opcode, TLOpcodeD::AccessAck);
 }
 
+static uint64_t make_ame_index(uint64_t source) {
+    static uint64_t seq = 0;
+    static const uint64_t kPatterns[4] = {
+        0x0000000000000000ULL,
+        0xFFFFFFFFFFFFFFFFULL,
+        0xAAAAAAAAAAAAAAAAULL,
+        0x5555555555555555ULL
+    };
+    const uint64_t pat = kPatterns[(seq++) & 3ULL];
+    return (pat & ~0x7FULL) | (source & 0x7FULL);
+}
+
 ActionDenialEnum MAgent::do_getAuto(paddr_t address, bool modify) {
     if (pendingA.is_pending())
         return ActionDenial::CHANNEL_CONGESTION;
@@ -327,7 +340,7 @@ ActionDenialEnum MAgent::do_getAuto(paddr_t address, bool modify) {
     req_a->vaddr = address;
     req_a->needHint = 0;
     req_a->matrix = modify ? 0x3 : 0x1;
-    req_a->ameIndex = req_a->source;
+    req_a->ameIndex = make_ame_index(req_a->source);
 
     pendingA.init(req_a, 1);
 
@@ -350,7 +363,7 @@ ActionDenialEnum MAgent::do_get(paddr_t address, uint8_t size, uint32_t mask) {
     req_a->vaddr = address;
     req_a->needHint = 0;
     req_a->matrix = 0x1;
-    req_a->ameIndex = req_a->source;
+    req_a->ameIndex = make_ame_index(req_a->source);
 
     pendingA.init(req_a, 1);
 
@@ -377,7 +390,7 @@ ActionDenialEnum MAgent::do_putfulldata(paddr_t address, shared_tldata_t<DATASIZ
     req_a->vaddr = address;
     req_a->needHint = 0;
     req_a->matrix = 0x1;
-    req_a->ameIndex = req_a->source;
+    req_a->ameIndex = make_ame_index(req_a->source);
 
     pendingA.init(req_a, DATASIZE / BEATSIZE);
 
